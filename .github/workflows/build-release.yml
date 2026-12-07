@@ -9,6 +9,9 @@ jobs:
   build-android:
     name: Generar APK Celular
     runs-on: ubuntu-latest
+    env:
+      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
+      JAVA_OPTS: "-Xmx2560m"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,20 +21,24 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Instalar y compilar web
+      - name: Instalar dependencias y compilar web
         run: |
-          npm install
+          if [ -f package-lock.json ]; then npm ci || npm install; else npm install; fi
           npm run build
-      - name: Sincronizar Capacitor y generar APK
+      - name: Sincronizar Capacitor Android
         run: |
           if [ ! -d "android" ]; then
-            npm install @capacitor/core @capacitor/cli @capacitor/android
+            if ! node -e "require.resolve('@capacitor/android')" 2>/dev/null; then
+              npm install @capacitor/core @capacitor/cli @capacitor/android
+            fi
             npx cap add android
           fi
           npx cap sync android
+      - name: Compilar APK con Gradle
+        run: |
+          chmod +x android/gradlew
           cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --stacktrace
       - name: Subir APK listo para descargar
         uses: actions/upload-artifact@v4
         with:
