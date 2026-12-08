@@ -1,0 +1,92 @@
+name: Compilar APK Android (autobuilder-studio)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-android:
+    name: Generar APK Celular
+    runs-on: ubuntu-latest
+    env:
+      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3072m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
+      JAVA_OPTS: "-Xmx3072m"
+    steps:
+      - name: Descargar código de la rama compilada
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Configurar Java 21 Temurin
+        id: setup-java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Fijar JAVA_HOME a JDK 21
+        run: |
+          echo "JAVA_HOME=${{ steps.setup-java.outputs.path }}" >> "$GITHUB_ENV"
+          echo "${{ steps.setup-java.outputs.path }}/bin" >> "$GITHUB_PATH"
+          java -version
+
+      - name: Caché segura de Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Instalar dependencias, compilar web y preservar 100% de assets
+        run: |
+          test -f package.json
+          npm install
+          npm run build
+          test -f "dist/index.html"
+          echo "=== Peso total de dist/ ==="
+          du -sh "dist"
+
+      - name: Sincronizar Capacitor Android y configurar proyecto para juego
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+          test -f android/gradlew
+          test -f android/app/src/main/assets/public/index.html
+          echo "=== Peso sincronizado en android/app/src/main/assets/public/ ==="
+          du -sh android/app/src/main/assets/public
+          node scripts/configure-android-game.cjs
+
+      - name: Compilar APK completo con Gradle
+        run: |
+          set -o pipefail
+          java -version
+          chmod +x android/gradlew
+          mkdir -p build-logs
+          cd android
+          ./gradlew assembleDebug --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" 2>&1 | tee ../build-logs/gradle-android.log
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Subir APK listo para descargar
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autobuilder-studio-Celular-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Subir logs de diagnóstico en caso de fallo
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autobuilder-studio-Android-Logs
+          path: build-logs/*.log
+          if-no-files-found: ignore

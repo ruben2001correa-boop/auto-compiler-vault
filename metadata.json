@@ -1,0 +1,6 @@
+{
+  "name": "AutoBuilder Studio",
+  "description": "Prepara proyectos web Vite/React en ZIP para compilar automáticamente APK de Android e instaladores EXE de Windows mediante GitHub Actions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
