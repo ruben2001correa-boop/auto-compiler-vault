@@ -8,8 +8,9 @@ jobs:
     name: Generar APK Celular
     runs-on: ubuntu-latest
     env:
-      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3072m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
-      JAVA_OPTS: "-Xmx3072m"
+      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
+      JAVA_OPTS: "-Xmx4096m -XX:MaxMetaspaceSize=1024m"
+      NODE_OPTIONS: "--max-old-space-size=4096"
     steps:
       - name: Descargar código de la rama compilada
         uses: actions/checkout@v4
@@ -70,7 +71,7 @@ jobs:
           chmod +x android/gradlew
           mkdir -p build-logs
           cd android
-          ./gradlew assembleDebug --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" 2>&1 | tee ../build-logs/gradle-android.log
+          ./gradlew assembleDebug --no-daemon --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" 2>&1 | tee ../build-logs/gradle-android.log
           ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Subir APK listo para descargar
