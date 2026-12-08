@@ -1,0 +1,83 @@
+const fs = require('fs');
+const path = require('path');
+
+const OUT_DIR = path.resolve(process.cwd(), 'dist');
+const COPY_ROOT = false;
+const ASSET_DIRS = ["assets","public","images","img","audio","sounds","sfx","music","sprites","textures","models","levels","maps","data","fonts","media","videos","locales","shaders"];
+const SKIP_ROOT_ENTRIES = new Set([
+  'dist',
+  'dist',
+  'build',
+  'dist-electron',
+  'release',
+  'node_modules',
+  '.git',
+  '.github',
+  '.vite',
+  '.bun',
+  'android',
+  'ios',
+  'electron',
+  'scripts',
+  'package.json',
+  'package-lock.json',
+  'bun.lock',
+  'bun.lockb',
+  'tsconfig.json',
+]);
+
+function copyMissingRecursive(srcDir, destDir) {
+  if (!fs.existsSync(srcDir)) return 0;
+  fs.mkdirSync(destDir, { recursive: true });
+  let count = 0;
+  const entries = fs.readdirSync(srcDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      count += copyMissingRecursive(srcPath, destPath);
+    } else if (entry.isFile()) {
+      if (!fs.existsSync(destPath)) {
+        fs.copyFileSync(srcPath, destPath);
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+fs.mkdirSync(OUT_DIR, { recursive: true });
+let copiedCount = 0;
+
+if (COPY_ROOT) {
+  for (const entry of fs.readdirSync(process.cwd(), { withFileTypes: true })) {
+    if (SKIP_ROOT_ENTRIES.has(entry.name)) continue;
+    const srcPath = path.join(process.cwd(), entry.name);
+    const destPath = path.join(OUT_DIR, entry.name);
+    if (entry.isDirectory()) {
+      copiedCount += copyMissingRecursive(srcPath, destPath);
+    } else if (entry.isFile() && !fs.existsSync(destPath)) {
+      fs.copyFileSync(srcPath, destPath);
+      copiedCount += 1;
+    }
+  }
+}
+
+for (const folder of ASSET_DIRS) {
+  const srcFolder = path.join(process.cwd(), folder);
+  if (fs.existsSync(srcFolder) && fs.statSync(srcFolder).isDirectory()) {
+    const destFolder =
+      folder === 'public' ? OUT_DIR : path.join(OUT_DIR, folder);
+    copiedCount += copyMissingRecursive(srcFolder, destFolder);
+  }
+}
+
+const srcAssets = path.join(process.cwd(), 'src', 'assets');
+if (fs.existsSync(srcAssets) && fs.statSync(srcAssets).isDirectory()) {
+  copiedCount += copyMissingRecursive(
+    srcAssets,
+    path.join(OUT_DIR, 'src', 'assets')
+  );
+}
+
+console.log('[AutoBuilder] Assets verificados en dist/ (nuevos copiados: ' + copiedCount + ')');
