@@ -100,3 +100,31 @@ jobs:
           name: mi-app-vite-react-Android-Logs
           path: build-logs/*.log
           if-no-files-found: ignore
+
+  build-windows:
+    name: Generar Instalador PC (.exe)
+    runs-on: windows-latest
+    steps:
+      - name: Descargar código de la rama compilada
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verificar e instalar dependencias web
+        run: |
+          npm install
+          npm run build
+
+      - name: Empaquetar instalador Windows
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Subir Instalador PC listo para descargar
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mi-app-vite-react-PC-Setup
+          path: dist-electron/*.exe
+          if-no-files-found: error
