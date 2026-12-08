@@ -1,0 +1,407 @@
+{
+  "schemaVersion": "1.1.0",
+  "hardwareProfile": {
+    "platform": "AM5-mATX-Hybrid",
+    "processor": "AMD Ryzen 7 8700G",
+    "iGpu": "Radeon 780M (VCN 4.0)",
+    "hasDiscreteGpu": true,
+    "preferredRenderTier": "discrete-gpu",
+    "targetResolution": ["1440p", "4k"],
+    "pcieGpuSlotMode": "PCIe 4.0 x8 (APU 8000G)",
+    "nicTier": "10gbe",
+    "secondaryNicTier": "2.5gbe",
+    "wirelessTier": "wifi7",
+    "memoryTotalMb": 32768,
+    "memorySpec": {
+      "channels": 2,
+      "speedMtPerSec": 6000,
+      "expoEnabled": true,
+      "umaSharedVramMb": 8192,
+      "theoreticalBandwidthGbps": 96
+    },
+    "nvmeSpec": {
+      "pcieGen": 4,
+      "seqReadMbPerSec": 7000,
+      "seqWriteMbPerSec": 5800,
+      "trimEnabled": true,
+      "maxSafeTempC": 65
+    },
+    "powerBudget": {
+      "psuCapacityWatts": 850,
+      "expectedPeakWatts": 540,
+      "minHeadroomWatts": 150,
+      "minRail12vStabilityPct": 98.5
+    },
+    "thermalLimits": {
+      "maxCpuTempC": 82,
+      "throttleCpuTempC": 85,
+      "maxNvmeTempC": 65
+    },
+    "displayPolicy": {
+      "targetRefreshHz": 144,
+      "freeSyncEnabled": true,
+      "freeSyncMinHz": 48,
+      "freeSyncMaxHz": 144,
+      "frameTimeBudgetMs": 6.94,
+      "defaultFsrMode": "fsr-quality"
+    },
+    "upsSpec": {
+      "ratedVa": 1500,
+      "ratedWatts": 900,
+      "avrSupported": true,
+      "lowBatteryThresholdPct": 25,
+      "criticalShutdownMinutes": 4
+    },
+    "coolingSpec": {
+      "coolerType": "dual-tower-air",
+      "tdpRatingWatts": 220,
+      "intakeFans": 2,
+      "exhaustFans": 1,
+      "targetAirflowCfm": 88,
+      "ambientRefC": 24
+    },
+    "expansionSpec": {
+      "primaryNicGbps": 10,
+      "secondaryNicGbps": 2.5,
+      "pcieExpansionLanesFree": 4,
+      "maxSafeLanUtilizationPct": 85,
+      "lanMtuBytes": 9000,
+      "cloudMtuBytes": 1500
+    },
+    "nvmeLayout": {
+      "primaryOsAndWalSlot": "M.2_1",
+      "coldCacheSlot": "M.2_3"
+    },
+    "supportedVideoCodecs": ["av1", "hevc", "h264"]
+  },
+  "defaultProfile": "tier3_discrete_local",
+  "tierPresets": {
+    "tier1": {
+      "tier": 1,
+      "hardware": {
+        "hasDiscreteGpu": false,
+        "preferredRenderTier": "integrated-igpu",
+        "targetResolution": ["1080p", "1440p"],
+        "powerBudget": {
+          "psuCapacityWatts": 850,
+          "expectedPeakWatts": 175,
+          "minHeadroomWatts": 250,
+          "minRail12vStabilityPct": 98.5
+        },
+        "displayPolicy": {
+          "targetRefreshHz": 144,
+          "freeSyncEnabled": true,
+          "freeSyncMinHz": 48,
+          "freeSyncMaxHz": 144,
+          "frameTimeBudgetMs": 6.94,
+          "defaultFsrMode": "fsr-quality"
+        }
+      },
+      "routing": {
+        "allowRemoteOffload": true,
+        "preferLocalWhenHealthy": true,
+        "fallbackOrder": ["local", "lan", "cloud"]
+      }
+    },
+    "tier2": {
+      "tier": 2,
+      "hardware": {
+        "hasDiscreteGpu": false,
+        "preferredRenderTier": "integrated-igpu",
+        "targetResolution": ["1080p", "1440p"],
+        "powerBudget": {
+          "psuCapacityWatts": 850,
+          "expectedPeakWatts": 190,
+          "minHeadroomWatts": 250,
+          "minRail12vStabilityPct": 98.5
+        },
+        "displayPolicy": {
+          "targetRefreshHz": 144,
+          "freeSyncEnabled": true,
+          "freeSyncMinHz": 48,
+          "freeSyncMaxHz": 144,
+          "frameTimeBudgetMs": 6.94,
+          "defaultFsrMode": "fsr-balanced"
+        }
+      },
+      "routing": {
+        "allowRemoteOffload": true,
+        "preferLocalWhenHealthy": false,
+        "fallbackOrder": ["lan", "cloud", "local"]
+      }
+    },
+    "tier3": {
+      "tier": 3,
+      "hardware": {
+        "hasDiscreteGpu": true,
+        "preferredRenderTier": "discrete-gpu",
+        "targetResolution": ["1440p", "4k"],
+        "powerBudget": {
+          "psuCapacityWatts": 850,
+          "expectedPeakWatts": 540,
+          "minHeadroomWatts": 150,
+          "minRail12vStabilityPct": 98.5
+        },
+        "displayPolicy": {
+          "targetRefreshHz": 144,
+          "freeSyncEnabled": true,
+          "freeSyncMinHz": 48,
+          "freeSyncMaxHz": 144,
+          "frameTimeBudgetMs": 6.94,
+          "defaultFsrMode": "native"
+        }
+      },
+      "routing": {
+        "allowRemoteOffload": true,
+        "preferLocalWhenHealthy": true,
+        "fallbackOrder": ["local", "lan", "cloud"]
+      }
+    }
+  },
+  "profiles": {
+    "lan_fast": {
+      "name": "lan_fast",
+      "preferredMode": "lan",
+      "allowCloudFallback": true,
+      "allowRemoteOffload": true,
+      "preferLocalWhenHealthy": false,
+      "fallbackOrder": ["lan", "cloud", "local"],
+      "lanThresholds": {
+        "maxRttMs": 4,
+        "degradeRttMs": 8,
+        "maxJitterMs": 1.5,
+        "maxPacketLossPct": 0.05,
+        "minBandwidthMbps": 100
+      },
+      "cloudThresholds": {
+        "maxRttMs": 40,
+        "degradeRttMs": 65,
+        "maxJitterMs": 10,
+        "maxPacketLossPct": 0.8,
+        "minBandwidthMbps": 35
+      },
+      "hysteresis": {
+        "consecutiveFailuresToDegrade": 3,
+        "stableRecoveryWindowMs": 10000,
+        "heartbeatTimeoutMs": 1500
+      },
+      "video": {
+        "preferredCodec": "hevc",
+        "fallbackCodec": "av1",
+        "targetBitrateMbps": 120,
+        "maxBitrateMbps": 150,
+        "targetFps": 144,
+        "freeSyncEnabled": true,
+        "frameTimeBudgetMs": 6.94,
+        "recommendedFsrMode": "fsr-quality"
+      },
+      "localOffloadCpuThresholdPct": 65,
+      "maxLanUtilizationPct": 85,
+      "thermalLimits": {
+        "maxCpuTempC": 82,
+        "throttleCpuTempC": 85,
+        "maxNvmeTempC": 65
+      },
+      "cache": {
+        "l1MaxEntries": 512,
+        "l1MaxBytes": 67108864,
+        "defaultTtlMs": 300000
+      }
+    },
+    "cloud_internet": {
+      "name": "cloud_internet",
+      "preferredMode": "cloud",
+      "allowCloudFallback": true,
+      "allowRemoteOffload": true,
+      "preferLocalWhenHealthy": false,
+      "fallbackOrder": ["cloud", "lan", "local"],
+      "lanThresholds": {
+        "maxRttMs": 5,
+        "degradeRttMs": 10,
+        "maxJitterMs": 2,
+        "maxPacketLossPct": 0.1,
+        "minBandwidthMbps": 80
+      },
+      "cloudThresholds": {
+        "maxRttMs": 40,
+        "degradeRttMs": 65,
+        "maxJitterMs": 10,
+        "maxPacketLossPct": 0.8,
+        "minBandwidthMbps": 35
+      },
+      "hysteresis": {
+        "consecutiveFailuresToDegrade": 3,
+        "stableRecoveryWindowMs": 20000,
+        "heartbeatTimeoutMs": 3000
+      },
+      "video": {
+        "preferredCodec": "av1",
+        "fallbackCodec": "hevc",
+        "targetBitrateMbps": 45,
+        "maxBitrateMbps": 65,
+        "targetFps": 144,
+        "freeSyncEnabled": true,
+        "frameTimeBudgetMs": 6.94,
+        "recommendedFsrMode": "fsr-balanced"
+      },
+      "localOffloadCpuThresholdPct": 75,
+      "maxLanUtilizationPct": 85,
+      "thermalLimits": {
+        "maxCpuTempC": 82,
+        "throttleCpuTempC": 85,
+        "maxNvmeTempC": 65
+      },
+      "cache": {
+        "l1MaxEntries": 1024,
+        "l1MaxBytes": 134217728,
+        "defaultTtlMs": 600000
+      }
+    },
+    "offline_local": {
+      "name": "offline_local",
+      "preferredMode": "local",
+      "allowCloudFallback": false,
+      "allowRemoteOffload": false,
+      "preferLocalWhenHealthy": true,
+      "fallbackOrder": ["local"],
+      "lanThresholds": {
+        "maxRttMs": 0,
+        "degradeRttMs": 0,
+        "maxJitterMs": 0,
+        "maxPacketLossPct": 0,
+        "minBandwidthMbps": 0
+      },
+      "cloudThresholds": {
+        "maxRttMs": 0,
+        "degradeRttMs": 0,
+        "maxJitterMs": 0,
+        "maxPacketLossPct": 0,
+        "minBandwidthMbps": 0
+      },
+      "hysteresis": {
+        "consecutiveFailuresToDegrade": 1,
+        "stableRecoveryWindowMs": 30000,
+        "heartbeatTimeoutMs": 1000
+      },
+      "video": {
+        "preferredCodec": "av1",
+        "fallbackCodec": "h264",
+        "targetBitrateMbps": 0,
+        "maxBitrateMbps": 0,
+        "targetFps": 144,
+        "freeSyncEnabled": true,
+        "frameTimeBudgetMs": 6.94,
+        "recommendedFsrMode": "fsr-quality"
+      },
+      "localOffloadCpuThresholdPct": 100,
+      "thermalLimits": {
+        "maxCpuTempC": 82,
+        "throttleCpuTempC": 85,
+        "maxNvmeTempC": 65
+      },
+      "cache": {
+        "l1MaxEntries": 2048,
+        "l1MaxBytes": 268435456,
+        "defaultTtlMs": 3600000
+      }
+    },
+    "tier3_discrete_local": {
+      "name": "tier3_discrete_local",
+      "preferredMode": "local",
+      "allowCloudFallback": true,
+      "allowRemoteOffload": true,
+      "preferLocalWhenHealthy": true,
+      "fallbackOrder": ["local", "lan", "cloud"],
+      "lanThresholds": {
+        "maxRttMs": 4,
+        "degradeRttMs": 8,
+        "maxJitterMs": 1.5,
+        "maxPacketLossPct": 0.05,
+        "minBandwidthMbps": 100
+      },
+      "cloudThresholds": {
+        "maxRttMs": 40,
+        "degradeRttMs": 65,
+        "maxJitterMs": 10,
+        "maxPacketLossPct": 0.8,
+        "minBandwidthMbps": 35
+      },
+      "hysteresis": {
+        "consecutiveFailuresToDegrade": 3,
+        "stableRecoveryWindowMs": 10000,
+        "heartbeatTimeoutMs": 1500
+      },
+      "video": {
+        "preferredCodec": "av1",
+        "fallbackCodec": "hevc",
+        "targetBitrateMbps": 120,
+        "maxBitrateMbps": 150,
+        "targetFps": 144,
+        "freeSyncEnabled": true,
+        "frameTimeBudgetMs": 6.94,
+        "recommendedFsrMode": "native"
+      },
+      "localOffloadCpuThresholdPct": 80,
+      "maxLanUtilizationPct": 85,
+      "thermalLimits": {
+        "maxCpuTempC": 82,
+        "throttleCpuTempC": 85,
+        "maxNvmeTempC": 65
+      },
+      "cache": {
+        "l1MaxEntries": 2048,
+        "l1MaxBytes": 268435456,
+        "defaultTtlMs": 1800000
+      }
+    },
+    "tier1_integrated_local": {
+      "name": "tier1_integrated_local",
+      "preferredMode": "local",
+      "allowCloudFallback": true,
+      "allowRemoteOffload": true,
+      "preferLocalWhenHealthy": true,
+      "fallbackOrder": ["local", "lan", "cloud"],
+      "lanThresholds": {
+        "maxRttMs": 4,
+        "degradeRttMs": 8,
+        "maxJitterMs": 1.5,
+        "maxPacketLossPct": 0.05,
+        "minBandwidthMbps": 100
+      },
+      "cloudThresholds": {
+        "maxRttMs": 40,
+        "degradeRttMs": 65,
+        "maxJitterMs": 10,
+        "maxPacketLossPct": 0.8,
+        "minBandwidthMbps": 35
+      },
+      "hysteresis": {
+        "consecutiveFailuresToDegrade": 3,
+        "stableRecoveryWindowMs": 10000,
+        "heartbeatTimeoutMs": 1500
+      },
+      "video": {
+        "preferredCodec": "hevc",
+        "fallbackCodec": "av1",
+        "targetBitrateMbps": 100,
+        "maxBitrateMbps": 140,
+        "targetFps": 144,
+        "freeSyncEnabled": true,
+        "frameTimeBudgetMs": 6.94,
+        "recommendedFsrMode": "fsr-quality"
+      },
+      "localOffloadCpuThresholdPct": 65,
+      "maxLanUtilizationPct": 85,
+      "thermalLimits": {
+        "maxCpuTempC": 82,
+        "throttleCpuTempC": 85,
+        "maxNvmeTempC": 65
+      },
+      "cache": {
+        "l1MaxEntries": 1024,
+        "l1MaxBytes": 134217728,
+        "defaultTtlMs": 600000
+      }
+    }
+  }
+}

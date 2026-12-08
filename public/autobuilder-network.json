@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "titanFree": true,
+  "heavyServerFree": true,
+  "mode": "json-websocket",
+  "signalingUrl": "https://ntfy.sh/autobuilder-salas/json",
+  "auditedPublicUrl": "http://192.168.1.50:8787",
+  "publicUrlDiagnosis": "URL de interfaz/web o bloqueada por CORS — no apta como endpoint directo de salas",
+  "publicUrlReturnsHtml": false,
+  "fallbackMode": "single-player-local",
+  "fallbackBehavior": "Respaldo obligatorio a Un Jugador (Local): si la URL no está configurada, tarda más de 4.5s, falla o devuelve HTML/formato inesperado, el cliente valida Content-Type antes de parsear y cae limpiamente a modo local sin bloquear la partida ni repetir alertas.",
+  "timeoutMs": 4500,
+  "iceServers": [
+    {
+      "urls": "stun:stun.l.google.com:19302"
+    }
+  ],
+  "approvedAt": "10:10:26"
+}
