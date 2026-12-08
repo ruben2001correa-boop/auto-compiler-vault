@@ -1,0 +1,49 @@
+[
+  {
+    "id": "MM-2B02AC",
+    "name": "Capitán Náufrago",
+    "country": "MX",
+    "maxScore": 869,
+    "currentScore": 869,
+    "dayCount": 1,
+    "level": 2,
+    "bounty": 15015000,
+    "clanTag": "",
+    "lastSeen": 1795073584564
+  },
+  {
+    "id": "MM-2BE4E4",
+    "name": "Rompe Culos",
+    "country": "CO",
+    "maxScore": 845249,
+    "currentScore": 845249,
+    "dayCount": 221,
+    "level": 22,
+    "bounty": 933300000,
+    "clanTag": "",
+    "titleName": "Emperador del Horizonte Eterno",
+    "shipClass": "Buque de Guerra Nuclear",
+    "kills": 3357,
+    "islandsVisited": 137,
+    "donorUnlocked": true,
+    "achievementsCount": 22,
+    "titlesCount": 25,
+    "unlockedAchievementsPreview": [
+      "Verdugo de la Hermandad Roja",
+      "Azote del Océano Profundo",
+      "Comandante de Guerras Navales",
+      "Leyenda Viva de One Pice",
+      "Cartógrafo del Horizonte",
+      "Buscador de Bóvedas Antiguas"
+    ],
+    "unlockedTitlesPreview": [
+      "Pirata Sin Barco",
+      "Mecenas del Horizonte",
+      "Verdugo de la Hermandad Roja",
+      "Almirante del Buque Nuclear",
+      "Patriarca de los Siete Mares"
+    ],
+    "flameTier": 3,
+    "lastSeen": 1796645809152
+  }
+]
