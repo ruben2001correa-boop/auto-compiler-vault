@@ -1,0 +1,12 @@
+{
+  "appId": "com.autobuilder.miappvitereact",
+  "appName": "mi-app-vite-react",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
