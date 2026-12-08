@@ -8,8 +8,8 @@ jobs:
     name: Generar APK Celular
     runs-on: ubuntu-latest
     env:
-      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
-      JAVA_OPTS: "-Xmx2560m"
+      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3072m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
+      JAVA_OPTS: "-Xmx3072m"
     steps:
       - name: Descargar código de la rama compilada
         uses: actions/checkout@v4
@@ -42,20 +42,36 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      - name: Verificar estructura e instalar dependencias
+      - name: Verificar estructura, compilar web y preservar 100% de assets
         run: |
           test -f package.json
           npm install
           npm run build
           test -f "dist/index.html"
+          echo "=== Peso total de dist/ ==="
+          du -sh "dist"
 
-      - name: Sincronizar Capacitor Android
+      - name: Sincronizar Capacitor Android y configurar proyecto para juego
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
           test -f android/gradlew
+          test -f android/app/src/main/assets/public/index.html
+          echo "=== Peso sincronizado en android/app/src/main/assets/public/ ==="
+          du -sh android/app/src/main/assets/public
+          if [ -f android/app/src/main/AndroidManifest.xml ]; then
+            if ! grep -q "android:largeHeap" android/app/src/main/AndroidManifest.xml; then
+              sed -i 's/<application /<application android:largeHeap="true" android:hardwareAccelerated="true" /' android/app/src/main/AndroidManifest.xml
+            fi
+          if [ -f android/app/src/main/AndroidManifest.xml ] && ! grep -q "android:theme=" android/app/src/main/AndroidManifest.xml; then
+            sed -i 's/<application /<application android:theme="@style\/AppTheme.NoActionBar" /' android/app/src/main/AndroidManifest.xml
+          fi
+          fi
+          if [ -f android/app/build.gradle ] && ! grep -q "noCompress" android/app/build.gradle; then
+            sed -i "s/aaptOptions {/aaptOptions {\n            noCompress 'mp3', 'ogg', 'wav', 'm4a', 'aac', 'flac', 'mp4', 'webm', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'json', 'wasm', 'bin', 'data', 'pck', 'glb', 'gltf', 'atlas', 'tmx', 'ttf', 'otf', 'woff', 'woff2'/" android/app/build.gradle
+          fi
 
       - name: Corregir conflictos Kotlin stdlib en Gradle
         run: |
@@ -76,7 +92,7 @@ jobs:
           EOF
           fi
 
-      - name: Compilar APK con Gradle
+      - name: Compilar APK completo con Gradle
         run: |
           set -o pipefail
           java -version
@@ -84,6 +100,7 @@ jobs:
           mkdir -p build-logs
           cd android
           ./gradlew assembleDebug --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" 2>&1 | tee ../build-logs/gradle-android.log
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Subir APK listo para descargar
         if: success()
@@ -100,31 +117,3 @@ jobs:
           name: mi-app-vite-react-Android-Logs
           path: build-logs/*.log
           if-no-files-found: ignore
-
-  build-windows:
-    name: Generar Instalador PC (.exe)
-    runs-on: windows-latest
-    steps:
-      - name: Descargar código de la rama compilada
-        uses: actions/checkout@v4
-
-      - name: Configurar Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Verificar e instalar dependencias web
-        run: |
-          npm install
-          npm run build
-
-      - name: Empaquetar instalador Windows
-        run: npx electron-builder --win nsis --publish never
-
-      - name: Subir Instalador PC listo para descargar
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mi-app-vite-react-PC-Setup
-          path: dist-electron/*.exe
-          if-no-files-found: error
