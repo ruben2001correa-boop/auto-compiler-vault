@@ -45,7 +45,7 @@ jobs:
       - name: Instalar dependencias, compilar web y preservar 100% de assets
         run: |
           test -f package.json
-          npm install
+          npm install --legacy-peer-deps
           npm run build
           test -f "dist/index.html"
           echo "=== Peso total de dist/ ==="
