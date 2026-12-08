@@ -42,7 +42,7 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      - name: Verificar estructura, compilar web y preservar 100% de assets
+      - name: Instalar dependencias, compilar web y preservar 100% de assets
         run: |
           test -f package.json
           npm install
@@ -61,36 +61,7 @@ jobs:
           test -f android/app/src/main/assets/public/index.html
           echo "=== Peso sincronizado en android/app/src/main/assets/public/ ==="
           du -sh android/app/src/main/assets/public
-          if [ -f android/app/src/main/AndroidManifest.xml ]; then
-            if ! grep -q "android:largeHeap" android/app/src/main/AndroidManifest.xml; then
-              sed -i 's/<application /<application android:largeHeap="true" android:hardwareAccelerated="true" /' android/app/src/main/AndroidManifest.xml
-            fi
-          if [ -f android/app/src/main/AndroidManifest.xml ] && ! grep -q "android:theme=" android/app/src/main/AndroidManifest.xml; then
-            sed -i 's/<application /<application android:theme="@style\/AppTheme.NoActionBar" /' android/app/src/main/AndroidManifest.xml
-          fi
-          fi
-          if [ -f android/app/build.gradle ] && ! grep -q "noCompress" android/app/build.gradle; then
-            sed -i "s/aaptOptions {/aaptOptions {\n            noCompress 'mp3', 'ogg', 'wav', 'm4a', 'aac', 'flac', 'mp4', 'webm', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'json', 'wasm', 'bin', 'data', 'pck', 'glb', 'gltf', 'atlas', 'tmx', 'ttf', 'otf', 'woff', 'woff2'/" android/app/build.gradle
-          fi
-
-      - name: Corregir conflictos Kotlin stdlib en Gradle
-        run: |
-          if [ -f android/build.gradle ] && ! grep -q "AutoBuilder Kotlin Fix" android/build.gradle; then
-            cat << 'EOF' >> android/build.gradle
-
-          // AutoBuilder Kotlin Fix
-          allprojects {
-              configurations.all {
-                  exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
-                  exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
-                  resolutionStrategy {
-                      force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
-                      force 'org.jetbrains.kotlin:kotlin-stdlib-common:1.8.22'
-                  }
-              }
-          }
-          EOF
-          fi
+          node scripts/configure-android-game.cjs
 
       - name: Compilar APK completo con Gradle
         run: |
