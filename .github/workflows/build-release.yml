@@ -2,8 +2,6 @@ name: Compilar APK y PC (.exe)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
 
 jobs:
   build-android:
@@ -13,34 +11,52 @@ jobs:
       GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
       JAVA_OPTS: "-Xmx2560m"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Descargar código de la rama compilada
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
         with:
-          node-version: '20'
-      - name: Configurar Java JDK 21
+          node-version: '22'
+
+      - name: Configurar Java 21 Temurin
         id: setup-java
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
+
       - name: Fijar JAVA_HOME a JDK 21
         run: |
           echo "JAVA_HOME=${{ steps.setup-java.outputs.path }}" >> "$GITHUB_ENV"
           echo "${{ steps.setup-java.outputs.path }}/bin" >> "$GITHUB_PATH"
           java -version
-      - name: Instalar dependencias y compilar web
+
+      - name: Caché segura de Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Verificar estructura e instalar dependencias
         run: |
-          if [ -f package-lock.json ]; then npm ci || npm install; else npm install; fi
+          test -f package.json
+          npm install
           npm run build
+          test -f "dist/index.html"
+
       - name: Sincronizar Capacitor Android
         run: |
           if [ ! -d "android" ]; then
-            if ! node -e "require.resolve('@capacitor/android')" 2>/dev/null; then
-              npm install @capacitor/core @capacitor/cli @capacitor/android
-            fi
             npx cap add android
           fi
           npx cap sync android
+          test -f android/gradlew
+
       - name: Corregir conflictos Kotlin stdlib en Gradle
         run: |
           if [ -f android/build.gradle ] && ! grep -q "AutoBuilder Kotlin Fix" android/build.gradle; then
@@ -59,14 +75,28 @@ jobs:
           }
           EOF
           fi
+
       - name: Compilar APK con Gradle
         run: |
+          set -o pipefail
           java -version
           chmod +x android/gradlew
+          mkdir -p build-logs
           cd android
-          ./gradlew assembleDebug --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME"
+          ./gradlew assembleDebug --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" 2>&1 | tee ../build-logs/gradle-android.log
+
       - name: Subir APK listo para descargar
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: mi-app-vite-react-Celular-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Subir logs de diagnóstico en caso de fallo
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mi-app-vite-react-Android-Logs
+          path: build-logs/*.log
+          if-no-files-found: ignore
