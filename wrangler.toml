@@ -1,0 +1,21 @@
+name = "marea-mutante"
+main = "src/worker.ts"
+compatibility_date = "2025-05-01"
+compatibility_flags = ["nodejs_compat"]
+
+[build]
+command = "npm run build"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/", "/api", "/api/*", "/ws", "/ws/*"]
+
+[[durable_objects.bindings]]
+name = "MAREA_DO"
+class_name = "MareaServerDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MareaServerDO"]
