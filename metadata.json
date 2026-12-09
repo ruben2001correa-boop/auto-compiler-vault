@@ -1,0 +1,8 @@
+{
+  "name": "autobuilder studio",
+  "description": "Desarrollado por Marea Mutante Estudio. Prepara proyectos para compilar aplicaciones instalables independientes del navegador (.exe para Windows mediante build-exe.yml y .apk nativo Android mediante Capacitor/build-apk.yml) junto con el módulo aislado Port Windows 7.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
