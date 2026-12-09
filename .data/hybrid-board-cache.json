@@ -1,0 +1,37 @@
+{
+  "titan:sector:east-blue": {
+    "key": "titan:sector:east-blue",
+    "value": {
+      "source": "remote-lan",
+      "fnName": "evaluateSectorState",
+      "payload": {
+        "sector": "east-blue"
+      }
+    },
+    "sizeBytes": 174,
+    "pinned": false,
+    "createdAtMs": 1796307643403,
+    "expiresAtMs": 1796309443403,
+    "lastAccessMs": 1796307643403,
+    "checksum": "fnv1a-8bbde5ad114ba921"
+  },
+  "game:ai:captain-1": {
+    "key": "game:ai:captain-1",
+    "value": {
+      "simulatedBy": "lan",
+      "tickPayload": {
+        "entityId": "captain-1",
+        "worldState": {
+          "islands": 12
+        },
+        "deltaMs": 16
+      }
+    },
+    "sizeBytes": 202,
+    "pinned": false,
+    "createdAtMs": 1796307643414,
+    "expiresAtMs": 1796309443414,
+    "lastAccessMs": 1796307643414,
+    "checksum": "fnv1a-0849d73b07743588"
+  }
+}
