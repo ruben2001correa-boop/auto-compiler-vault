@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Autobuilder Studio</string>
+    <string name="title_activity_main">Autobuilder Studio</string>
+    <string name="package_name">com.autobuilder.studio</string>
+    <string name="custom_url_scheme">com.autobuilder.studio</string>
+    <string name="studio_author">Marea Mutante Estudio</string>
+</resources>

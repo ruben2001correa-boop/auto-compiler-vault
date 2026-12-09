@@ -1,0 +1,12 @@
+{
+	"appId": "com.autobuilder.studio",
+	"appName": "AutoBuilder Studio",
+	"webDir": "dist",
+	"bundledWebRuntime": false,
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"allowMixedContent": true
+	}
+}
