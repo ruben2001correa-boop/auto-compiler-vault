@@ -1,0 +1,42 @@
+name: Compilar Instalador Windows EXE (autobuilder-studio)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-windows:
+    name: Generar Instalador PC (.exe)
+    runs-on: windows-latest
+    env:
+      NODE_OPTIONS: "--max-old-space-size=4096"
+    steps:
+      - name: Descargar código de la rama compilada
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar dependencias y preparar web/assets completos
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+          if (!(Test-Path "dist/index.html")) { throw "Falta dist/index.html" }
+          Get-ChildItem -Recurse -File "dist" | Measure-Object -Property Length -Sum | Select-Object Count, @{N="MB";E={[math]::Round($_.Sum/1MB,2)}}
+
+      - name: Empaquetar instalador Windows (.exe) con todos los recursos
+        run: |
+          if (!(Test-Path "electron/main.js")) { throw "Falta electron/main.js" }
+          npm run electron:build
+          Get-ChildItem -Recurse -File "dist-electron" | Select-Object Name, @{N="MB";E={[math]::Round($_.Length/1MB,2)}}
+
+      - name: Subir Instalador PC listo para descargar
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autobuilder-studio-PC-Setup
+          path: dist-electron/*.exe
+          if-no-files-found: error
