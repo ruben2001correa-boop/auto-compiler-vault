@@ -1,0 +1,239 @@
+const fs = require('fs');
+const path = require('path');
+
+const ORIENTATION = "unspecified";
+const FULLSCREEN = true;
+const APP_NAME = "One Pice";
+const HAS_CUSTOM_ICON = true;
+const GRADLE_MEMORY_BOOST = true;
+const HARDEN_ANDROID_SDK_JAVA = false;
+
+function escapeXmlValue(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, "\\'");
+}
+
+function patchManifest() {
+  const manifestPath = path.resolve(process.cwd(), 'android/app/src/main/AndroidManifest.xml');
+  if (!fs.existsSync(manifestPath)) return;
+  let xml = fs.readFileSync(manifestPath, 'utf8');
+
+  if (!/android:hardwareAccelerated=/.test(xml)) {
+    xml = xml.replace(/<application\b/, '<application android:hardwareAccelerated="true"');
+  }
+  if (!/android:largeHeap=/.test(xml)) {
+    xml = xml.replace(/<application\b/, '<application android:largeHeap="true"');
+  }
+  if (FULLSCREEN && !/android:theme=/.test(xml)) {
+    xml = xml.replace(/<application\b/, '<application android:theme="@style/AppTheme.NoActionBar"');
+  }
+
+  if (ORIENTATION !== 'unspecified') {
+    if (/android:screenOrientation=["'][^"']*["']/.test(xml)) {
+      xml = xml.replace(
+        /android:screenOrientation=["'][^"']*["']/,
+        'android:screenOrientation="' + ORIENTATION + '"'
+      );
+    } else {
+      xml = xml.replace(
+        /<activity\b/,
+        '<activity\n            android:screenOrientation="' + ORIENTATION + '"'
+      );
+    }
+  }
+
+  const requiredPerms = [
+    '<uses-permission android:name="android.permission.INTERNET" />',
+    '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
+    '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+    '<uses-permission android:name="android.permission.WAKE_LOCK" />',
+    '<uses-permission android:name="android.permission.VIBRATE" />',
+    '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
+    '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />',
+    '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
+    '<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />',
+  ];
+
+  const missing = requiredPerms.filter((perm) => {
+    const m = perm.match(/android:name="([^"]+)"/);
+    return m ? !xml.includes(m[1]) : false;
+  });
+
+  if (missing.length > 0 && xml.includes('</manifest>')) {
+    xml = xml.replace('</manifest>', '    ' + missing.join('\n    ') + '\n</manifest>');
+  }
+
+  fs.writeFileSync(manifestPath, xml, 'utf8');
+  console.log('[AutoBuilder] AndroidManifest.xml configurado (orientación=' + ORIENTATION + ', fullscreen=' + FULLSCREEN + ')');
+}
+
+function patchAppGradle() {
+  const gradlePath = path.resolve(process.cwd(), 'android/app/build.gradle');
+  if (!fs.existsSync(gradlePath)) return;
+  let content = fs.readFileSync(gradlePath, 'utf8');
+  const noCompressLine = "noCompress 'mp3', 'ogg', 'wav', 'm4a', 'aac', 'flac', 'mp4', 'webm', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'json', 'wasm', 'bin', 'data', 'pck', 'glb', 'gltf', 'atlas', 'tmx', 'ttf', 'otf', 'woff', 'woff2'";
+
+  if (!content.includes('noCompress')) {
+    if (/aaptOptions\s*\{/.test(content)) {
+      content = content.replace(/aaptOptions\s*\{/, 'aaptOptions {\n            ' + noCompressLine);
+    } else if (/defaultConfig\s*\{/.test(content)) {
+      content = content.replace(
+        /defaultConfig\s*\{/,
+        'defaultConfig {\n        aaptOptions {\n            ' + noCompressLine + "\n            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'\n        }"
+      );
+    }
+    fs.writeFileSync(gradlePath, content, 'utf8');
+    console.log('[AutoBuilder] android/app/build.gradle actualizado con noCompress');
+  }
+}
+
+function patchRootGradle() {
+  const rootGradlePath = path.resolve(process.cwd(), 'android/build.gradle');
+  if (!fs.existsSync(rootGradlePath)) return;
+  let content = fs.readFileSync(rootGradlePath, 'utf8');
+  if (!content.includes('AutoBuilder Kotlin Fix')) {
+    content = content.trimEnd() + "\n\n// AutoBuilder Kotlin Fix\nallprojects {\n    configurations.all {\n        exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'\n        exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'\n        resolutionStrategy {\n            force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'\n            force 'org.jetbrains.kotlin:kotlin-stdlib-common:1.8.22'\n        }\n    }\n}\n";
+    fs.writeFileSync(rootGradlePath, content, 'utf8');
+    console.log('[AutoBuilder] android/build.gradle actualizado con resolución Kotlin stdlib');
+  }
+}
+
+function patchGradleProperties() {
+  const propsPath = path.resolve(process.cwd(), 'android/gradle.properties');
+  const androidDir = path.dirname(propsPath);
+  if (!fs.existsSync(androidDir)) return;
+  let content = fs.existsSync(propsPath) ? fs.readFileSync(propsPath, 'utf8') : '';
+  const jvmArgsLine = GRADLE_MEMORY_BOOST
+    ? 'org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8'
+    : 'org.gradle.jvmargs=-Xmx3072m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8';
+  if (/org\.gradle\.jvmargs=/.test(content)) {
+    content = content.replace(/org\.gradle\.jvmargs=.*/, jvmArgsLine);
+  } else {
+    content += '\n' + jvmArgsLine + '\n';
+  }
+  if (/org\.gradle\.daemon=/.test(content)) {
+    content = content.replace(/org\.gradle\.daemon=.*/, 'org.gradle.daemon=false');
+  } else {
+    content += 'org.gradle.daemon=false\n';
+  }
+  if (GRADLE_MEMORY_BOOST) {
+    if (/org\.gradle\.workers\.max=/.test(content)) {
+      content = content.replace(/org\.gradle\.workers\.max=.*/, 'org.gradle.workers.max=2');
+    } else {
+      content += 'org.gradle.workers.max=2\n';
+    }
+    if (/org\.gradle\.parallel=/.test(content)) {
+      content = content.replace(/org\.gradle\.parallel=.*/, 'org.gradle.parallel=false');
+    } else {
+      content += 'org.gradle.parallel=false\n';
+    }
+    if (/kotlin\.daemon\.jvm\.options=/.test(content)) {
+      content = content.replace(/kotlin\.daemon\.jvm\.options=.*/, 'kotlin.daemon.jvm.options=-Xmx2048m');
+    } else {
+      content += 'kotlin.daemon.jvm.options=-Xmx2048m\n';
+    }
+  }
+  fs.writeFileSync(propsPath, content, 'utf8');
+  console.log('[AutoBuilder] android/gradle.properties configurado (boost=' + GRADLE_MEMORY_BOOST + ')');
+}
+
+function patchJavaAndSdkCompatibility() {
+  if (!HARDEN_ANDROID_SDK_JAVA) return;
+  const appGradlePath = path.resolve(process.cwd(), 'android/app/build.gradle');
+  if (!fs.existsSync(appGradlePath)) return;
+  let content = fs.readFileSync(appGradlePath, 'utf8');
+  let changed = false;
+
+  if (/JavaVersion\.VERSION_1_[0-8]/.test(content)) {
+    content = content.replace(/JavaVersion\.VERSION_1_[0-8]/g, 'JavaVersion.VERSION_21');
+    changed = true;
+  }
+  if (/JavaVersion\.VERSION_11/.test(content)) {
+    content = content.replace(/JavaVersion\.VERSION_11/g, 'JavaVersion.VERSION_21');
+    changed = true;
+  }
+  if (/JavaVersion\.VERSION_17/.test(content)) {
+    content = content.replace(/JavaVersion\.VERSION_17/g, 'JavaVersion.VERSION_21');
+    changed = true;
+  }
+  if (/jvmTarget\s*=\s*['"](?:1\.8|11|17)['"]/.test(content)) {
+    content = content.replace(/jvmTarget\s*=\s*['"](?:1\.8|11|17)['"]/g, "jvmTarget = '21'");
+    changed = true;
+  }
+  if (!/compileOptions\s*\{/.test(content) && /android\s*\{/.test(content)) {
+    content = content.replace(
+      /android\s*\{/,
+      'android {\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_21\n        targetCompatibility JavaVersion.VERSION_21\n    }'
+    );
+    changed = true;
+  }
+  if (changed) {
+    fs.writeFileSync(appGradlePath, content, 'utf8');
+    console.log('[AutoBuilder] android/app/build.gradle alineado con Java 21 / SDK.');
+  }
+}
+
+function patchStringsXml() {
+  const stringsPath = path.resolve(process.cwd(), 'android/app/src/main/res/values/strings.xml');
+  if (!fs.existsSync(stringsPath) || !APP_NAME) return;
+  let xml = fs.readFileSync(stringsPath, 'utf8');
+  const escaped = escapeXmlValue(APP_NAME);
+  let changed = false;
+
+  if (/<string\s+name="app_name">[^<]*<\/string>/.test(xml)) {
+    xml = xml.replace(
+      /(<string\s+name="app_name">)[^<]*(<\/string>)/,
+      '$1' + escaped + '$2'
+    );
+    changed = true;
+  }
+  if (/<string\s+name="title_activity_main">[^<]*<\/string>/.test(xml)) {
+    xml = xml.replace(
+      /(<string\s+name="title_activity_main">)[^<]*(<\/string>)/,
+      '$1' + escaped + '$2'
+    );
+    changed = true;
+  }
+
+  if (changed) {
+    fs.writeFileSync(stringsPath, xml, 'utf8');
+    console.log('[AutoBuilder] strings.xml actualizado con nombre: ' + APP_NAME);
+  }
+}
+
+function patchAppIcons() {
+  if (!HAS_CUSTOM_ICON) return;
+  const resDir = path.resolve(process.cwd(), 'android/app/src/main/res');
+  if (!fs.existsSync(resDir)) return;
+  const fallbackIcon = path.resolve(process.cwd(), 'scripts/app-icon.png');
+  const densities = ['mipmap-mdpi', 'mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi'];
+  const targets = ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png'];
+  let copied = 0;
+
+  for (const density of densities) {
+    const densitySrc = path.resolve(process.cwd(), 'scripts/android-icons/' + density + '.png');
+    const srcFile = fs.existsSync(densitySrc) ? densitySrc : fallbackIcon;
+    if (!fs.existsSync(srcFile)) continue;
+    const destFolder = path.join(resDir, density);
+    fs.mkdirSync(destFolder, { recursive: true });
+    for (const target of targets) {
+      fs.copyFileSync(srcFile, path.join(destFolder, target));
+      copied += 1;
+    }
+  }
+  if (copied > 0) {
+    console.log('[AutoBuilder] Íconos Android actualizados (' + copied + ' archivos mipmap)');
+  }
+}
+
+patchManifest();
+patchStringsXml();
+patchAppIcons();
+patchAppGradle();
+patchRootGradle();
+patchGradleProperties();
+patchJavaAndSdkCompatibility();
