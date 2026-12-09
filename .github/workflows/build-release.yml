@@ -125,7 +125,7 @@ jobs:
           java -version
           chmod +x android/gradlew
           mkdir -p build-logs dist-apk
-          BASE_CODE=2
+          BASE_CODE=1
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
           EFFECTIVE_CODE=$(( BASE_CODE > RUN_NUM ? BASE_CODE : RUN_NUM ))
           GRADLE_TASK="assembleDebug"
