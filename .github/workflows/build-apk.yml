@@ -1,0 +1,177 @@
+name: Compilar APK Android (Autobuilder-Studio)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-android:
+    name: Generar APK Celular
+    runs-on: ubuntu-latest
+    env:
+      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
+      JAVA_OPTS: "-Xmx4096m -XX:MaxMetaspaceSize=1024m"
+      NODE_OPTIONS: "--max-old-space-size=4096"
+      RESOLVED_APP_ID: "com.autobuilder.studio"
+    steps:
+      - name: Descargar código de la rama compilada
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Configurar Java 21 Temurin
+        id: setup-java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Fijar JAVA_HOME a JDK 21
+        run: |
+          echo "JAVA_HOME=${{ steps.setup-java.outputs.path }}" >> "$GITHUB_ENV"
+          echo "${{ steps.setup-java.outputs.path }}/bin" >> "$GITHUB_PATH"
+          java -version
+
+      - name: Caché segura de Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Instalar dependencias, compilar web y preservar 100% de assets
+        run: |
+          test -f package.json
+          npm install --legacy-peer-deps
+          npm run build
+          test -f "dist/index.html"
+          echo "=== Peso total de dist/ ==="
+          du -sh "dist"
+
+      - name: Evaluar estrategia de firma Android (Secret o Caché)
+        id: signing_env
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "use_keystore_cache=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_keystore_cache=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Caché persistente de firma Android (respaldo si no hay Secret)
+        if: steps.signing_env.outputs.use_keystore_cache == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/debug.keystore
+            android/autobuilder-release.jks
+            android/keystore.properties
+          key: android-signing-v1-${{ runner.os }}-com.autobuilder.studio-${{ github.run_id }}
+          restore-keys: |
+            android-signing-v1-${{ runner.os }}-com.autobuilder.studio-
+
+      - name: Restaurar o inicializar firma persistente de actualización
+        id: keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/autobuilder-release.jks
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "ANDROID_KEYSTORE_PATH=autobuilder-release.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS:-autobuilder}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+          elif [ -f android/autobuilder-release.jks ] && [ -f android/keystore.properties ]; then
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "ANDROID_KEYSTORE_PATH=autobuilder-release.jks" >> "$GITHUB_ENV"
+          elif [ -f android/release.jks ]; then
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "ANDROID_KEYSTORE_PATH=release.jks" >> "$GITHUB_ENV"
+          else
+            mkdir -p android
+            GEN_PASS=$(node -e "console.log(require('crypto').randomBytes(16).toString('hex'))")
+            keytool -genkeypair -v -keystore android/autobuilder-release.jks -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias autobuilder -storepass "$GEN_PASS" -keypass "$GEN_PASS" -dname "CN=autobuilder-studio, O=AutoBuilder Studio, C=ES"
+            printf "storeFile=autobuilder-release.jks\nstorePassword=%s\nkeyAlias=autobuilder\nkeyPassword=%s\n" "$GEN_PASS" "$GEN_PASS" > android/keystore.properties
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "ANDROID_KEYSTORE_PATH=autobuilder-release.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Sincronizar Capacitor Android y configurar proyecto para juego
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+          test -f android/gradlew
+          test -f android/app/src/main/assets/public/index.html
+          echo "=== Peso sincronizado en android/app/src/main/assets/public/ ==="
+          du -sh android/app/src/main/assets/public
+          node scripts/configure-android-game.cjs
+
+      - name: Compilar APK único con Gradle (versión monótona y nombre único)
+        id: apk_build
+        run: |
+          set -o pipefail
+          java -version
+          chmod +x android/gradlew
+          mkdir -p build-logs dist-apk
+          RAW_VNAME=$(printf '%s' "1.0.0" | sed 's/^[vV]*//' | tr -cd 'a-zA-Z0-9._-')
+          if [ -z "$RAW_VNAME" ] || [ "$RAW_VNAME" = "0" ] || [ "$RAW_VNAME" = "0.0" ] || [ "$RAW_VNAME" = "0.0.0" ] || [ "$RAW_VNAME" = "null" ] || [ "$RAW_VNAME" = "undefined" ]; then
+            EFFECTIVE_VNAME="1.0.0"
+          else
+            EFFECTIVE_VNAME="$RAW_VNAME"
+          fi
+          BASE_CODE=$(printf '%s' "4" | tr -cd '0-9')
+          [ -n "$BASE_CODE" ] || BASE_CODE=1
+          [ "$BASE_CODE" -ge 1 ] || BASE_CODE=1
+          RUN_NUM=$(printf '%s' "${GITHUB_RUN_NUMBER:-1}" | tr -cd '0-9')
+          [ -n "$RUN_NUM" ] || RUN_NUM=1
+          [ "$RUN_NUM" -ge 1 ] || RUN_NUM=1
+          EFFECTIVE_CODE=$(( BASE_CODE > RUN_NUM ? BASE_CODE : RUN_NUM ))
+          GRADLE_TASK="assembleDebug"
+          BUILD_VARIANT="debug"
+          if [ "${{ steps.keystore.outputs.has_keystore }}" = "true" ] && [ -f android/autobuilder-release.jks -o -f android/release.jks ]; then
+            GRADLE_TASK="assembleRelease"
+            BUILD_VARIANT="release"
+          fi
+          cd android
+          ./gradlew "$GRADLE_TASK" --no-daemon --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" 2>&1 | tee ../build-logs/gradle-android.log
+          cd ..
+          BUILT_APK=$(find android/app/build/outputs/apk/"$BUILD_VARIANT" -maxdepth 2 -type f -name "*.apk" ! -name "*unsigned*" | head -n 1 || true)
+          if [ -z "$BUILT_APK" ]; then
+            BUILT_APK=$(find android/app/build/outputs/apk -type f -name "*.apk" | head -n 1 || true)
+          fi
+          test -n "$BUILT_APK"
+          FINAL_APK_NAME="autobuilder-studio-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.apk"
+          cp -f "$BUILT_APK" "dist-apk/$FINAL_APK_NAME"
+          ls -lh "dist-apk/$FINAL_APK_NAME"
+          echo "apk_path=dist-apk/$FINAL_APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=Autobuilder-Studio-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
+
+      - name: Subir APK único listo para descargar
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk_build.outputs.artifact_name }}
+          path: dist-apk/*.apk
+          if-no-files-found: error
+
+      - name: Subir logs de diagnóstico en caso de fallo
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Autobuilder-Studio-Android-Logs
+          path: build-logs/*.log
+          if-no-files-found: ignore
