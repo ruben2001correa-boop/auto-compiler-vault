@@ -11,7 +11,7 @@ jobs:
       GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
       JAVA_OPTS: "-Xmx4096m -XX:MaxMetaspaceSize=1024m"
       NODE_OPTIONS: "--max-old-space-size=4096"
-      RESOLVED_APP_ID: "com.autobuilder.onepice"
+      RESOLVED_APP_ID: "com.mareamutante.game"
     steps:
       - name: Descargar código de la rama compilada
         uses: actions/checkout@v4
@@ -61,9 +61,9 @@ jobs:
             ~/.android/debug.keystore
             android/autobuilder-release.jks
             android/keystore.properties
-          key: android-signing-v1-${{ runner.os }}-com.autobuilder.onepice-${{ github.run_id }}
+          key: android-signing-v1-${{ runner.os }}-com.mareamutante.game-${{ github.run_id }}
           restore-keys: |
-            android-signing-v1-${{ runner.os }}-com.autobuilder.onepice-
+            android-signing-v1-${{ runner.os }}-com.mareamutante.game-
 
       - name: Restaurar o inicializar firma persistente de actualización
         id: keystore
