@@ -1,0 +1,122 @@
+apply plugin: 'com.android.application'
+
+def versionPropsFile = file('../version.properties')
+def versionProps = new Properties()
+if (versionPropsFile.exists()) {
+    versionPropsFile.withInputStream { stream ->
+        versionProps.load(stream)
+    }
+}
+
+def resolvedAppId = (project.findProperty('appId') ?: versionProps.getProperty('appId', 'com.autobuilder.studio')).toString().trim() ?: 'com.autobuilder.studio'
+def rawArtifactSlug = (project.findProperty('artifactSlug') ?: versionProps.getProperty('artifactSlug', 'autobuilder-studio')).toString().trim()
+def resolvedArtifactSlug = rawArtifactSlug.toLowerCase().replaceAll(/[^a-z0-9-]+/, '-').replaceAll(/-+/, '-').replaceAll(/^-|-$/, '') ?: 'autobuilder-studio'
+def rawVersionCodeStr = (project.findProperty('appVersionCode') ?: versionProps.getProperty('versionCode', '1')).toString().trim()
+def parsedVersionCode = rawVersionCodeStr.isInteger() ? rawVersionCodeStr.toInteger() : 1
+def resolvedVersionCode = parsedVersionCode >= 1 ? parsedVersionCode : 1
+def rawVersionNameStr = (project.findProperty('appVersionName') ?: versionProps.getProperty('versionName', '1.0.0')).toString().trim().replaceFirst(/^[vV]+/, '')
+def cleanVersionName = rawVersionNameStr.replaceAll(/[^a-zA-Z0-9._-]/, '')
+def resolvedVersionName = (!cleanVersionName || cleanVersionName ==~ /^0+(\.0+)*$/ || cleanVersionName.toLowerCase() in ['null', 'undefined', 'nan']) ? '1.0.0' : cleanVersionName
+
+def keystorePropsFile = file('../keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { stream ->
+        keystoreProps.load(stream)
+    }
+}
+
+def envKeystorePath = System.getenv('ANDROID_KEYSTORE_PATH') ?: keystoreProps.getProperty('storeFile', '')
+if (!envKeystorePath && file('../autobuilder-release.jks').exists()) {
+    envKeystorePath = 'autobuilder-release.jks'
+}
+def resolvedKeystoreFile = envKeystorePath ? file(envKeystorePath.startsWith('/') ? envKeystorePath : "../${envKeystorePath}") : null
+def hasReleaseKeystore = resolvedKeystoreFile != null && resolvedKeystoreFile.exists()
+
+android {
+    namespace "${resolvedAppId}"
+    compileSdk rootProject.ext.compileSdkVersion
+
+    defaultConfig {
+        applicationId "${resolvedAppId}"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode resolvedVersionCode
+        versionName "${resolvedVersionName}"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        setProperty("archivesBaseName", "${resolvedArtifactSlug}-v${resolvedVersionName}-b${resolvedVersionCode}")
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            noCompress 'mp3', 'ogg', 'wav', 'm4a', 'aac', 'flac', 'mp4', 'webm', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'json', 'wasm', 'bin', 'data', 'pck', 'glb', 'gltf', 'atlas', 'tmx', 'ttf', 'otf', 'woff', 'woff2'
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            release {
+                storeFile resolvedKeystoreFile
+                storePassword(System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: keystoreProps.getProperty('storePassword', ''))
+                keyAlias(System.getenv('ANDROID_KEY_ALIAS') ?: keystoreProps.getProperty('keyAlias', 'autobuilder'))
+                keyPassword(System.getenv('ANDROID_KEY_PASSWORD') ?: keystoreProps.getProperty('keyPassword', ''))
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            def buildSuffix = variant.buildType.name
+            outputFileName = "${resolvedArtifactSlug}-v${variant.versionName}-b${variant.versionCode}-${buildSuffix}.apk"
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

@@ -1,0 +1,93 @@
+{
+  "name": "autobuilder-studio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
+    "build:web": "vite build",
+    "build": "vite build && node scripts/android-package-agent.mjs --sync-web",
+    "cap:sync": "npx cap sync android && node scripts/android-package-agent.mjs --verify-sync",
+    "build:android": "npm run build && npm run cap:sync",
+    "preview": "vite preview",
+    "clean": "rm -rf dist dist-electron android/app/src/main/assets/public server.js",
+    "lint": "tsc --noEmit",
+    "android:sync": "node scripts/android-package-agent.mjs --sync-web",
+    "android:verify": "node scripts/android-package-agent.mjs --verify-sync",
+    "android:icons": "node scripts/android-package-agent.mjs --icons-only",
+    "android:bump": "node scripts/android-package-agent.mjs --bump code",
+    "android:package": "node scripts/android-package-agent.mjs --bump code --build",
+    "android:rename-apk": "node scripts/android-package-agent.mjs --rename-apk",
+    "android:keystore": "node scripts/android-package-agent.mjs --init-keystore",
+    "postbuild": "node scripts/preserve-game-assets.cjs",
+    "electron:build": "electron-builder --win nsis --publish never"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/cli": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/filesystem": "^7.0.0",
+    "@capacitor/share": "^7.0.0",
+    "@google/genai": "^2.4.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "jszip": "^3.10.2",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "@types/express": "^4.17.21",
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  },
+  "description": "Desarrollado por Marea Mutante Estudio. Prepara proyectos para compilar aplicaciones instalables independientes del navegador (.exe para Windows mediante build-exe.yml y .apk nativo Android mediante Capacitor/build-apk.yml) junto con el módulo aislado Port Windows 7.",
+  "main": "electron/main.js",
+  "build": {
+    "appId": "com.autobuilder.studio",
+    "productName": "Autobuilder Studio",
+    "asar": true,
+    "asarUnpack": [
+      "**/*.{mp3,ogg,wav,m4a,flac,mp4,webm,wasm,bin,data,pck,glb,gltf}"
+    ],
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "requestedExecutionLevel": "asInvoker",
+      "artifactName": "autobuilder-studio-v${version}-${arch}-setup.${ext}",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "ia32"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "autobuilder-studio-v${version}-${arch}-setup.${ext}"
+    }
+  }
+}
