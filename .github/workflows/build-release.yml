@@ -131,7 +131,7 @@ jobs:
           else
             EFFECTIVE_VNAME="$RAW_VNAME"
           fi
-          BASE_CODE=$(printf '%s' "36" | tr -cd '0-9')
+          BASE_CODE=$(printf '%s' "1" | tr -cd '0-9')
           [ -n "$BASE_CODE" ] || BASE_CODE=1
           [ "$BASE_CODE" -ge 1 ] || BASE_CODE=1
           RUN_NUM=$(printf '%s' "${GITHUB_RUN_NUMBER:-1}" | tr -cd '0-9')
@@ -156,7 +156,7 @@ jobs:
           cp -f "$BUILT_APK" "dist-apk/$FINAL_APK_NAME"
           ls -lh "dist-apk/$FINAL_APK_NAME"
           echo "apk_path=dist-apk/$FINAL_APK_NAME" >> "$GITHUB_OUTPUT"
-          echo "artifact_name=Autobuilder-Studio-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=autobuilder-studio-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
 
       - name: Subir APK único listo para descargar
         if: success()
@@ -170,6 +170,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: Autobuilder-Studio-Android-Logs
+          name: autobuilder-studio-Android-Logs
           path: build-logs/*.log
           if-no-files-found: ignore
