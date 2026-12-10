@@ -131,7 +131,7 @@ jobs:
           else
             EFFECTIVE_VNAME="$RAW_VNAME"
           fi
-          BASE_CODE=$(printf '%s' "4" | tr -cd '0-9')
+          BASE_CODE=$(printf '%s' "36" | tr -cd '0-9')
           [ -n "$BASE_CODE" ] || BASE_CODE=1
           [ "$BASE_CODE" -ge 1 ] || BASE_CODE=1
           RUN_NUM=$(printf '%s' "${GITHUB_RUN_NUMBER:-1}" | tr -cd '0-9')
