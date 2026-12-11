@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "mode": "moderado",
+  "dailyLimit": 10000,
+  "dayKey": "2026-12-11",
+  "todayNeurons": 0,
+  "todayTokens": 0,
+  "todayExternalCalls": 0,
+  "todayLocalBypassedCalls": 5,
+  "todayFreeRequests": 0,
+  "todayFreeTokens": 0,
+  "dailyRequestLimit": 45,
+  "dailyTokenLimit": 60000,
+  "lastTurnNeurons": 0,
+  "lastTurnTokens": 0,
+  "lastTurnProvider": "titan-respaldo-natural",
+  "sessions": {
+    "default": {
+      "neurons": 0,
+      "turns": 5,
+      "updatedAt": "2026-12-11T19:40:24.002Z"
+    }
+  },
+  "updatedAt": "2026-12-11T19:40:24.002Z"
+}
