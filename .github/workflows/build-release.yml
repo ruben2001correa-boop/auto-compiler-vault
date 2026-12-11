@@ -47,6 +47,8 @@ jobs:
       - name: Instalar dependencias, compilar web y preservar 100% de assets
         run: |
           test -f package.json
+          rm -rf .aistudio dist-apk build-logs android/app/src/main/assets/public android/local.properties
+          rm -f scripts/android-packaging-state.json
           npm install --legacy-peer-deps
           npm run build
           test -f "dist/index.html"
@@ -108,10 +110,14 @@ jobs:
 
       - name: Sincronizar Capacitor Android y configurar proyecto para juego
         run: |
+          set -o pipefail
+          rm -rf .aistudio android/app/src/main/assets/public android/local.properties
+          rm -f scripts/android-packaging-state.json
+          mkdir -p build-logs
           if [ ! -d "android" ]; then
-            npx cap add android
+            npx cap add android 2>&1 | tee -a build-logs/capacitor-sync.log
           fi
-          npx cap sync android
+          npx cap sync android 2>&1 | tee -a build-logs/capacitor-sync.log
           test -f android/gradlew
           test -f android/app/src/main/assets/public/index.html
           echo "=== Peso sincronizado en android/app/src/main/assets/public/ ==="
