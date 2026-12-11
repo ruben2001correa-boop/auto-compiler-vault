@@ -1,0 +1,6 @@
+LIBRARY win7_bridge
+EXPORTS
+    GetSystemTimePreciseAsFileTime
+    WaitOnAddress
+    WakeByAddressSingle
+    WakeByAddressAll
