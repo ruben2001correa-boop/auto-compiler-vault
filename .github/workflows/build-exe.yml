@@ -1,0 +1,47 @@
+name: Compilar Instalador Windows EXE (Win7-Bridge-Studio-10)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-windows:
+    name: Generar Instalador PC (.exe)
+    runs-on: windows-latest
+    env:
+      NODE_OPTIONS: "--max-old-space-size=4096"
+      npm_config_legacy_peer_deps: "true"
+      ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES: "true"
+    steps:
+      - name: Descargar código de la rama compilada
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar dependencias y preparar web/assets completos
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+          if (!(Test-Path "dist/index.html")) { throw "Falta dist/index.html" }
+          Get-ChildItem -Recurse -File "dist" | Measure-Object -Property Length -Sum | Select-Object Count, @{N="MB";E={[math]::Round($_.Sum/1MB,2)}}
+
+      - name: Validar scripts de arranque Electron y empaquetar instalador (.exe)
+        run: |
+          if (!(Test-Path "electron/main.js")) { throw "Falta electron/main.js" }
+          node --check electron/main.js
+          if (Test-Path "electron/preload.js") { node --check electron/preload.js }
+          if (-not $env:CSC_LINK) { $env:CSC_IDENTITY_AUTO_DISCOVERY = "false" }
+          npm run electron:build
+          Get-ChildItem -Recurse -File "dist-electron" | Select-Object Name, @{N="MB";E={[math]::Round($_.Length/1MB,2)}}
+
+      - name: Subir Instalador PC listo para descargar
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Win7-Bridge-Studio-10-PC-Setup
+          path: dist-electron/*.exe
+          if-no-files-found: error
