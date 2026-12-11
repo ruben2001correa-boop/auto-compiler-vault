@@ -1,0 +1,8 @@
+{
+  "name": "Win7 Bridge Studio 10",
+  "description": "Rust cdylib manifest formatter and Windows 7 Win32 API compatibility shim generator for windows-sys 0.59.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
