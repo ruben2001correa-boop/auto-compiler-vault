@@ -1,0 +1,8 @@
+{
+  "name": "TITÁN",
+  "description": "Motor base de diálogo conversacional con contrato HTTP/JSON y respaldo local determinista para bots y el juego One Pice.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
