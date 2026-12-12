@@ -1,0 +1,12 @@
+{
+  "appId": "com.autobuilder.rutacobro",
+  "appName": "rutacobro",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
