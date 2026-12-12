@@ -1,0 +1,8 @@
+{
+  "name": "Ruta Cobro",
+  "description": "Aplicación de gestión de cartera, rutas de cobros diarios, préstamos y ventas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
