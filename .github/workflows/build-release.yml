@@ -100,7 +100,7 @@ jobs:
           else
             mkdir -p android
             GEN_PASS=$(node -e "console.log(require('crypto').randomBytes(16).toString('hex'))")
-            keytool -genkeypair -v -keystore android/autobuilder-release.jks -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias autobuilder -storepass "$GEN_PASS" -keypass "$GEN_PASS" -dname "CN=ruta-cobro, O=AutoBuilder Studio, C=ES"
+            keytool -genkeypair -v -keystore android/autobuilder-release.jks -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias autobuilder -storepass "$GEN_PASS" -keypass "$GEN_PASS" -dname "CN=rutacobro, O=AutoBuilder Studio, C=ES"
             printf "storeFile=autobuilder-release.jks\nstorePassword=%s\nkeyAlias=autobuilder\nkeyPassword=%s\n" "$GEN_PASS" "$GEN_PASS" > android/keystore.properties
             echo "has_keystore=true" >> "$GITHUB_OUTPUT"
             echo "ANDROID_KEYSTORE_PATH=autobuilder-release.jks" >> "$GITHUB_ENV"
@@ -152,11 +152,11 @@ jobs:
             BUILT_APK=$(find android/app/build/outputs/apk -type f -name "*.apk" | head -n 1 || true)
           fi
           test -n "$BUILT_APK"
-          FINAL_APK_NAME="ruta-cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.apk"
+          FINAL_APK_NAME="rutacobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.apk"
           cp -f "$BUILT_APK" "dist-apk/$FINAL_APK_NAME"
           ls -lh "dist-apk/$FINAL_APK_NAME"
           echo "apk_path=dist-apk/$FINAL_APK_NAME" >> "$GITHUB_OUTPUT"
-          echo "artifact_name=Ruta-Cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=rutacobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
 
       - name: Subir APK único listo para descargar
         if: success()
@@ -170,6 +170,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: Ruta-Cobro-Android-Logs
+          name: rutacobro-Android-Logs
           path: build-logs/*.log
           if-no-files-found: ignore
