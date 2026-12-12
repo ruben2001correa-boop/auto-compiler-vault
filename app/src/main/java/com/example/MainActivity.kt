@@ -1,0 +1,270 @@
+package com.example
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.viewinterop.AndroidView
+import java.io.IOException
+
+class MainActivity : ComponentActivity() {
+
+    private var webView: WebView? = null
+    private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingExportContent: String? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        fileUploadCallback?.onReceiveValue(uris.toTypedArray())
+        fileUploadCallback = null
+    }
+
+    private val createDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri ->
+        val content = pendingExportContent
+        pendingExportContent = null
+        if (uri != null && content != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                }
+            } catch (_: Exception) {
+                // Ignored if user cancelled or storage failed
+            }
+        }
+    }
+
+    inner class AndroidFileBridge {
+        @JavascriptInterface
+        fun saveTextFile(filename: String, content: String, @Suppress("UNUSED_PARAMETER") mimeType: String) {
+            runOnUiThread {
+                pendingExportContent = content
+                try {
+                    createDocumentLauncher.launch(filename.ifBlank { "rutacobro-respaldo.json" })
+                } catch (_: Exception) {
+                    pendingExportContent = null
+                }
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.parseColor("#C62828")),
+            navigationBarStyle = SystemBarStyle.light(
+                AndroidColor.parseColor("#F5F5F5"),
+                AndroidColor.parseColor("#F5F5F5")
+            )
+        )
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val currentWebView = webView
+                    if (currentWebView == null) {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        return
+                    }
+                    currentWebView.evaluateJavascript(
+                        "(function(){var e=new CustomEvent('backbutton',{cancelable:true});document.dispatchEvent(e);return e.defaultPrevented;})()"
+                    ) { result ->
+                        if (result != "true") {
+                            isEnabled = false
+                            onBackPressedDispatcher.onBackPressed()
+                        }
+                    }
+                }
+            }
+        )
+
+        setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFFC62828))
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { context ->
+                        WebView(context).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            setBackgroundColor(AndroidColor.WHITE)
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.databaseEnabled = true
+                            settings.allowFileAccess = true
+                            settings.allowContentAccess = true
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = false
+                            settings.setSupportZoom(false)
+                            settings.cacheMode = WebSettings.LOAD_DEFAULT
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                settings.safeBrowsingEnabled = false
+                            }
+
+                            addJavascriptInterface(AndroidFileBridge(), "AndroidFileBridge")
+
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldInterceptRequest(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): WebResourceResponse? {
+                                    val uri = request?.url ?: return null
+                                    if (uri.host != LOCAL_ASSET_HOST) return null
+
+                                    val rawPath = uri.path?.trimStart('/').orEmpty()
+                                    val assetSubPath = if (rawPath.isEmpty()) "index.html" else rawPath
+                                    val direct = openAssetResponse("public/$assetSubPath")
+                                    if (direct != null) return direct
+
+                                    return if (!assetSubPath.contains('.')) {
+                                        openAssetResponse("public/index.html")
+                                    } else {
+                                        WebResourceResponse(
+                                            "text/plain",
+                                            "UTF-8",
+                                            404,
+                                            "Not Found",
+                                            emptyMap(),
+                                            java.io.ByteArrayInputStream(ByteArray(0))
+                                        )
+                                    }
+                                }
+
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): Boolean {
+                                    val uri = request?.url ?: return false
+                                    val host = uri.host.orEmpty()
+                                    if (host == LOCAL_ASSET_HOST || host.endsWith("wompi.co")) {
+                                        return false
+                                    }
+
+                                    val intentAction = if (uri.scheme == "tel") {
+                                        Intent.ACTION_DIAL
+                                    } else {
+                                        Intent.ACTION_VIEW
+                                    }
+                                    return try {
+                                        startActivity(Intent(intentAction, uri))
+                                        true
+                                    } catch (_: Exception) {
+                                        true
+                                    }
+                                }
+                            }
+
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onShowFileChooser(
+                                    webView: WebView?,
+                                    filePathCallback: ValueCallback<Array<Uri>>?,
+                                    fileChooserParams: FileChooserParams?
+                                ): Boolean {
+                                    fileUploadCallback?.onReceiveValue(null)
+                                    fileUploadCallback = filePathCallback
+                                    return try {
+                                        fileChooserLauncher.launch(arrayOf("*/*"))
+                                        true
+                                    } catch (_: Exception) {
+                                        fileUploadCallback = null
+                                        false
+                                    }
+                                }
+                            }
+
+                            loadUrl("https://$LOCAL_ASSET_HOST/index.html")
+                            webView = this
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    private fun openAssetResponse(assetPath: String): WebResourceResponse? {
+        return try {
+            val stream = assets.open(assetPath)
+            val mimeType = when {
+                assetPath.endsWith(".html", ignoreCase = true) -> "text/html"
+                assetPath.endsWith(".js", ignoreCase = true) -> "application/javascript"
+                assetPath.endsWith(".mjs", ignoreCase = true) -> "application/javascript"
+                assetPath.endsWith(".css", ignoreCase = true) -> "text/css"
+                assetPath.endsWith(".svg", ignoreCase = true) -> "image/svg+xml"
+                assetPath.endsWith(".png", ignoreCase = true) -> "image/png"
+                assetPath.endsWith(".jpg", ignoreCase = true) -> "image/jpeg"
+                assetPath.endsWith(".jpeg", ignoreCase = true) -> "image/jpeg"
+                assetPath.endsWith(".json", ignoreCase = true) -> "application/json"
+                assetPath.endsWith(".woff2", ignoreCase = true) -> "font/woff2"
+                else -> "application/octet-stream"
+            }
+            WebResourceResponse(
+                mimeType,
+                "UTF-8",
+                200,
+                "OK",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                stream
+            )
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView?.onResume()
+    }
+
+    override fun onPause() {
+        webView?.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        webView?.destroy()
+        webView = null
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val LOCAL_ASSET_HOST = "localhost"
+    }
+}

@@ -1,0 +1,544 @@
+/**
+ * Ruta Cobro — Cliente API Cloudflare Workers + D1
+ * © Marea Mutante Studio — Dirigido por Ruben Dario Correa Cuellar
+ * Seguridad: sin secretos privados en cliente; validación y sanitización estricta de entradas.
+ */
+import {
+  ClientEntity,
+  LoanEntity,
+  PaymentEntity,
+  RutaCobroDb,
+  SaleEntity,
+} from '../types/models';
+
+export const STUDIO_AUTHORSHIP_SIGNATURE =
+  '© Marea Mutante Studio — Dirigido por Ruben Dario Correa Cuellar | Ruta Cobro';
+
+export const WORKER_BASE_URL =
+  'https://rutacobro-pagos.ruben2001correa.workers.dev';
+
+export const STORAGE_KEY_TEL = 'rutacobro_telefono_activo';
+export const STORAGE_KEY_NOMBRE = 'rutacobro_nombre_activo';
+export const STORAGE_KEY_DEVICE = 'rutacobro_device_id_v1';
+export const STORAGE_KEY_PENDING_SYNC = 'rutacobro_pending_sync_v1';
+export const STORAGE_KEY_PRE_RESTORE = 'rutacobro_pre_restore_backup_v1';
+
+export interface WorkerSubscriptionState {
+  activa: boolean;
+  esDemo: boolean;
+  diasRestantes: number;
+  fechaVencimiento: string | null;
+  telefono: string;
+  nombre: string;
+  dispositivo: string;
+  mensaje?: string;
+}
+
+export interface CrearPagoOrder {
+  ok: boolean;
+  telefono: string;
+  currency: 'COP';
+  amountInCents: number;
+  reference: string;
+  signature: string;
+  publicKey?: string;
+  checkoutUrl?: string;
+  url?: string;
+  error?: string;
+}
+
+export interface SyncMovimientoRecord extends Record<string, unknown> {
+  _tipo: 'abono' | 'credito' | 'venta';
+}
+
+export interface CloudBackupLog {
+  fecha?: string;
+  createdAt?: string;
+  accion?: string;
+  detalle?: string;
+  mensaje?: string;
+}
+
+export interface CloudBackupResult {
+  ok: boolean;
+  telefono: string;
+  actualizadoEn: string | null;
+  clientes: ClientEntity[];
+  movimientos: Array<Record<string, unknown>>;
+  logs: Array<string | CloudBackupLog>;
+  error?: string;
+}
+
+export function sanitizePlainText(input: string, maxLen = 80): string {
+  return String(input || '')
+    .replace(/[<>"'`\u0000-\u001F\u007F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function cleanColombianPhone(tel: string): string {
+  const digitos = String(tel || '').replace(/\D/g, '');
+  return digitos.length > 10 ? digitos.slice(-10) : digitos;
+}
+
+export function isValidColombianMobile(tel: string): boolean {
+  const clean = cleanColombianPhone(tel);
+  return /^3\d{9}$/.test(clean);
+}
+
+export function getOrCreateDeviceId(): string {
+  if (typeof window === 'undefined') return 'rc-server-device';
+  try {
+    const existing = localStorage.getItem(STORAGE_KEY_DEVICE);
+    if (existing && /^[A-Za-z0-9_-]{6,64}$/.test(existing.trim())) {
+      return existing.trim();
+    }
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `rc-${crypto.randomUUID()}`
+        : `rc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(STORAGE_KEY_DEVICE, generated);
+    return generated;
+  } catch {
+    return `rc-mem-${Date.now().toString(36)}`;
+  }
+}
+
+export function getStoredPhone(): string {
+  try {
+    return cleanColombianPhone(localStorage.getItem(STORAGE_KEY_TEL) || '');
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredPhone(tel: string): void {
+  try {
+    const clean = cleanColombianPhone(tel);
+    if (clean) localStorage.setItem(STORAGE_KEY_TEL, clean);
+  } catch {
+    // ignore
+  }
+}
+
+export function getStoredCollectorName(): string {
+  try {
+    return sanitizePlainText(localStorage.getItem(STORAGE_KEY_NOMBRE) || '', 60);
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredCollectorName(name: string): void {
+  try {
+    const clean = sanitizePlainText(name, 60);
+    if (clean) localStorage.setItem(STORAGE_KEY_NOMBRE, clean);
+  } catch {
+    // ignore
+  }
+}
+
+async function fetchJsonWithTimeout<T>(
+  url: string,
+  init?: RequestInit,
+  timeoutMs = 12000
+): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
+  const controller =
+    typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller
+    ? window.setTimeout(() => controller.abort(), timeoutMs)
+    : null;
+
+  try {
+    const res = await fetch(url, {
+      ...init,
+      signal: controller?.signal,
+    });
+    const text = await res.text();
+    let parsed: T | null = null;
+    try {
+      parsed = text ? (JSON.parse(text) as T) : null;
+    } catch {
+      parsed = null;
+    }
+
+    if (!res.ok) {
+      const serverMsg =
+        (parsed as { error?: string; message?: string } | null)?.error ||
+        (parsed as { error?: string; message?: string } | null)?.message;
+      return {
+        ok: false,
+        status: res.status,
+        data: parsed,
+        error: serverMsg || `Error del servidor (HTTP ${res.status}).`,
+      };
+    }
+
+    if (!parsed) {
+      return {
+        ok: false,
+        status: res.status,
+        data: null,
+        error: 'Respuesta inválida del servidor.',
+      };
+    }
+
+    return { ok: true, status: res.status, data: parsed };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return {
+        ok: false,
+        status: 0,
+        data: null,
+        error: 'Tiempo de espera agotado al conectar con el servidor.',
+      };
+    }
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      error: 'Sin conexión o no se pudo contactar al servidor.',
+    };
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
+
+export function computeFallbackExpiration(diasRestantes: number): string | null {
+  if (!Number.isFinite(diasRestantes) || diasRestantes <= 0) return null;
+  const d = new Date();
+  d.setDate(d.getDate() + Math.round(diasRestantes));
+  return d.toISOString().slice(0, 10);
+}
+
+export function formatDisplayDate(rawDate: string | null | undefined): string {
+  if (!rawDate) return 'No disponible';
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return rawDate;
+  return parsed.toLocaleDateString('es-CO', {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+  });
+}
+
+export function formatDisplayDateTime(rawDate: string | null | undefined): string {
+  if (!rawDate) return 'Sin fecha';
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return rawDate;
+  return parsed.toLocaleString('es-CO', {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+interface RawEstadoResponse {
+  ok?: boolean;
+  activa?: boolean;
+  esDemo?: boolean;
+  demo?: boolean;
+  diasRestantes?: number;
+  fechaVencimiento?: string;
+  venceEl?: string;
+  expiraEn?: string;
+  fechaFin?: string;
+  vencimiento?: string;
+  telefono?: string;
+  nombre?: string;
+  mensaje?: string;
+  error?: string;
+}
+
+export async function fetchSubscriptionStatus(params: {
+  telefono: string;
+  nombre?: string;
+  dispositivo?: string;
+}): Promise<{
+  ok: boolean;
+  state: WorkerSubscriptionState;
+  error?: string;
+}> {
+  const tel = cleanColombianPhone(params.telefono);
+  const dispositivo = sanitizePlainText(
+    params.dispositivo || getOrCreateDeviceId(),
+    64
+  );
+  const nombre = sanitizePlainText(
+    params.nombre || getStoredCollectorName() || 'Cobrador',
+    60
+  );
+
+  if (!isValidColombianMobile(tel)) {
+    return {
+      ok: false,
+      state: {
+        activa: false,
+        esDemo: false,
+        diasRestantes: 0,
+        fechaVencimiento: null,
+        telefono: tel,
+        nombre,
+        dispositivo,
+      },
+      error: 'Ingresa un celular colombiano válido de 10 dígitos (debe iniciar en 3).',
+    };
+  }
+
+  setStoredPhone(tel);
+  if (nombre) setStoredCollectorName(nombre);
+
+  const query = new URLSearchParams({
+    telefono: tel,
+    nombre,
+    dispositivo,
+  });
+
+  const res = await fetchJsonWithTimeout<RawEstadoResponse>(
+    `${WORKER_BASE_URL}/estado?${query.toString()}`,
+    { method: 'GET' }
+  );
+
+  if (!res.ok || !res.data) {
+    return {
+      ok: false,
+      state: {
+        activa: false,
+        esDemo: false,
+        diasRestantes: 0,
+        fechaVencimiento: null,
+        telefono: tel,
+        nombre,
+        dispositivo,
+      },
+      error: res.error || 'No se pudo verificar el estado de suscripción.',
+    };
+  }
+
+  const d = res.data;
+  const activa = Boolean(d.activa);
+  const esDemo = Boolean(d.esDemo ?? d.demo);
+  const diasRestantes = Math.max(0, Number(d.diasRestantes ?? 0) || 0);
+  const rawExp =
+    d.fechaVencimiento ||
+    d.venceEl ||
+    d.expiraEn ||
+    d.fechaFin ||
+    d.vencimiento ||
+    (activa ? computeFallbackExpiration(diasRestantes) : null);
+
+  return {
+    ok: true,
+    state: {
+      activa,
+      esDemo,
+      diasRestantes,
+      fechaVencimiento: rawExp,
+      telefono: cleanColombianPhone(d.telefono || tel),
+      nombre: (d.nombre || nombre).trim(),
+      dispositivo,
+      mensaje: d.mensaje,
+    },
+  };
+}
+
+export async function createSubscriptionOrder(
+  telefono: string
+): Promise<{ ok: true; order: CrearPagoOrder } | { ok: false; error: string }> {
+  const tel = cleanColombianPhone(telefono);
+  if (!isValidColombianMobile(tel)) {
+    return {
+      ok: false,
+      error: 'Ingresa un celular colombiano válido de 10 dígitos (inicia en 3).',
+    };
+  }
+
+  setStoredPhone(tel);
+  const res = await fetchJsonWithTimeout<CrearPagoOrder>(
+    `${WORKER_BASE_URL}/crear-pago?telefono=${encodeURIComponent(tel)}`,
+    { method: 'GET' }
+  );
+
+  if (!res.ok || !res.data) {
+    return {
+      ok: false,
+      error: res.error || 'No se pudo generar la orden de pago en el servidor.',
+    };
+  }
+
+  const order = res.data;
+  if (!order.ok || !order.reference || !order.signature || !order.amountInCents) {
+    return {
+      ok: false,
+      error: order.error || 'La orden de pago devolvió datos incompletos.',
+    };
+  }
+
+  return {
+    ok: true,
+    order: {
+      ...order,
+      telefono: cleanColombianPhone(order.telefono || tel),
+      currency: (order.currency || 'COP') as 'COP',
+      amountInCents: Number(order.amountInCents) || 500000,
+    },
+  };
+}
+
+export function buildMovimientosPayload(db: RutaCobroDb): SyncMovimientoRecord[] {
+  const loans: SyncMovimientoRecord[] = db.loans.map((l: LoanEntity) => ({
+    ...l,
+    _tipo: 'credito',
+  }));
+  const payments: SyncMovimientoRecord[] = db.payments.map((p: PaymentEntity) => ({
+    ...p,
+    _tipo: 'abono',
+  }));
+  const sales: SyncMovimientoRecord[] = db.sales.map((s: SaleEntity) => ({
+    ...s,
+    _tipo: 'venta',
+  }));
+  return [...loans, ...payments, ...sales];
+}
+
+export async function syncCarteraToD1(params: {
+  telefono: string;
+  clientes: ClientEntity[];
+  movimientos: SyncMovimientoRecord[];
+}): Promise<{ ok: boolean; actualizadoEn?: string; error?: string }> {
+  const tel = cleanColombianPhone(params.telefono);
+  if (!isValidColombianMobile(tel)) {
+    return {
+      ok: false,
+      error: 'Configura un celular colombiano válido de 10 dígitos para sincronizar en la nube.',
+    };
+  }
+
+  const res = await fetchJsonWithTimeout<{
+    ok?: boolean;
+    actualizadoEn?: string;
+    error?: string;
+  }>(
+    `${WORKER_BASE_URL}/sync-cartera`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        telefono: tel,
+        clientes: params.clientes,
+        movimientos: params.movimientos,
+      }),
+    },
+    15000
+  );
+
+  if (!res.ok || (res.data && res.data.ok === false)) {
+    return {
+      ok: false,
+      error: res.error || res.data?.error || 'Error al sincronizar cartera en D1.',
+    };
+  }
+
+  return {
+    ok: true,
+    actualizadoEn: res.data?.actualizadoEn || new Date().toISOString(),
+  };
+}
+
+interface RawBackupResponse {
+  ok?: boolean;
+  actualizadoEn?: string;
+  updatedAt?: string;
+  logs?: Array<string | CloudBackupLog>;
+  ultimosLogs?: Array<string | CloudBackupLog>;
+  clientes?: ClientEntity[];
+  movimientos?: Array<Record<string, unknown>>;
+  respaldo?: {
+    actualizadoEn?: string;
+    clientes?: ClientEntity[];
+    movimientos?: Array<Record<string, unknown>>;
+    logs?: Array<string | CloudBackupLog>;
+  };
+  error?: string;
+}
+
+export async function fetchCloudBackup(
+  telefono: string
+): Promise<CloudBackupResult> {
+  const tel = cleanColombianPhone(telefono);
+  if (!isValidColombianMobile(tel)) {
+    return {
+      ok: false,
+      telefono: tel,
+      actualizadoEn: null,
+      clientes: [],
+      movimientos: [],
+      logs: [],
+      error: 'Ingresa un celular colombiano válido de 10 dígitos (inicia en 3).',
+    };
+  }
+
+  const res = await fetchJsonWithTimeout<RawBackupResponse>(
+    `${WORKER_BASE_URL}/respaldo?telefono=${encodeURIComponent(tel)}`,
+    { method: 'GET' },
+    15000
+  );
+
+  if (!res.ok || !res.data) {
+    return {
+      ok: false,
+      telefono: tel,
+      actualizadoEn: null,
+      clientes: [],
+      movimientos: [],
+      logs: [],
+      error: res.error || 'No se pudo consultar el respaldo en la nube.',
+    };
+  }
+
+  const d = res.data;
+  if (d.ok === false) {
+    return {
+      ok: false,
+      telefono: tel,
+      actualizadoEn: null,
+      clientes: [],
+      movimientos: [],
+      logs: [],
+      error: d.error || 'No existe respaldo guardado para este teléfono.',
+    };
+  }
+
+  const respaldoObj = d.respaldo || d;
+  const clientes = Array.isArray(respaldoObj.clientes)
+    ? respaldoObj.clientes
+    : Array.isArray(d.clientes)
+    ? d.clientes
+    : [];
+  const movimientos = Array.isArray(respaldoObj.movimientos)
+    ? respaldoObj.movimientos
+    : Array.isArray(d.movimientos)
+    ? d.movimientos
+    : [];
+  const logs = Array.isArray(d.logs)
+    ? d.logs
+    : Array.isArray(d.ultimosLogs)
+    ? d.ultimosLogs
+    : Array.isArray(respaldoObj.logs)
+    ? respaldoObj.logs
+    : [];
+  const actualizadoEn =
+    d.actualizadoEn || respaldoObj.actualizadoEn || d.updatedAt || null;
+
+  return {
+    ok: true,
+    telefono: tel,
+    actualizadoEn,
+    clientes,
+    movimientos,
+    logs,
+  };
+}
