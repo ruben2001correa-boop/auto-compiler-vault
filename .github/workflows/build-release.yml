@@ -1,11 +1,11 @@
-name: Compilar APK y PC (.exe)
+name: Compilar APK/AAB
 
 on:
   workflow_dispatch:
 
 jobs:
   build-android:
-    name: Generar APK Celular
+    name: Generar APK y AAB (.aab) Android
     runs-on: ubuntu-latest
     env:
       GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
@@ -14,16 +14,16 @@ jobs:
       RESOLVED_APP_ID: "com.autobuilder.rutacobro"
     steps:
       - name: Descargar código de la rama compilada
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Configurar Node.js 22
-        uses: actions/setup-node@v4
+      - name: Configurar Node.js 24
+        uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Configurar Java 21 Temurin
         id: setup-java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -35,19 +35,28 @@ jobs:
           java -version
 
       - name: Caché segura de Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle', 'android/**/*.gradle.kts') }}
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      - name: Instalar dependencias, compilar web y preservar 100% de assets
+      - name: Limpiar cachés residuales, instalar dependencias y compilar web
         run: |
           test -f package.json
-          npm install --legacy-peer-deps
+          rm -rf .aistudio .autobuilder-cache .gradle android/.gradle android/build android/app/build android/.cxx dist-apk build-logs android/app/src/main/assets/public android/local.properties "dist"
+          if [ -f app/build.gradle ] || [ -f app/build.gradle.kts ]; then
+            rm -rf app/.gradle app/build
+          fi
+          rm -f scripts/android-packaging-state.json
+          if [ -f package-lock.json ] && npm ci --legacy-peer-deps; then
+            echo "[AutoBuilder] Dependencias instaladas con npm ci."
+          else
+            npm install --legacy-peer-deps
+          fi
           npm run build
           test -f "dist/index.html"
           echo "=== Peso total de dist/ ==="
@@ -66,7 +75,7 @@ jobs:
 
       - name: Caché persistente de firma Android (respaldo si no hay Secret)
         if: steps.signing_env.outputs.use_keystore_cache == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.android/debug.keystore
@@ -85,6 +94,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            mkdir -p android
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/autobuilder-release.jks
             echo "has_keystore=true" >> "$GITHUB_OUTPUT"
             echo "ANDROID_KEYSTORE_PATH=autobuilder-release.jks" >> "$GITHUB_ENV"
@@ -108,17 +118,59 @@ jobs:
 
       - name: Sincronizar Capacitor Android y configurar proyecto para juego
         run: |
-          if [ ! -d "android" ]; then
-            npx cap add android
+          set -o pipefail
+          rm -rf .aistudio .gradle android/.gradle android/build android/app/build android/.cxx android/app/src/main/assets/public android/local.properties
+          if [ -f app/build.gradle ] || [ -f app/build.gradle.kts ]; then
+            rm -rf app/.gradle app/build
           fi
-          npx cap sync android
+          rm -f scripts/android-packaging-state.json
+          if [ -f capacitor.config.json ]; then
+            rm -f capacitor.config.ts capacitor.config.js capacitor.config.mjs capacitor.config.cjs
+          fi
+          mkdir -p build-logs
+          if [ ! -f "android/gradlew" ] || ( [ ! -f "android/app/build.gradle" ] && [ ! -f "android/app/build.gradle.kts" ] ); then
+            if [ -d "android" ]; then
+              echo "[AutoBuilder] Carpeta android/ parcial detectada; respaldando configuración previa y generando plantilla Capacitor..." | tee -a build-logs/capacitor-sync.log
+              mkdir -p /tmp/ab-android-preserve
+              cp -a android/. /tmp/ab-android-preserve/ 2>/dev/null || true
+              rm -rf android
+            fi
+            npx cap add android 2>&1 | tee -a build-logs/capacitor-sync.log
+            if [ -d /tmp/ab-android-preserve ]; then
+              for f in version.properties autobuilder-release.jks release.jks keystore.properties; do
+                if [ -f "/tmp/ab-android-preserve/$f" ] && [ ! -f "android/$f" ]; then
+                  cp -f "/tmp/ab-android-preserve/$f" "android/$f"
+                fi
+              done
+              rm -rf /tmp/ab-android-preserve
+            fi
+          fi
+          mkdir -p android/app/src/main/assets/public
+          if ! npx cap sync android 2>&1 | tee -a build-logs/capacitor-sync.log; then
+            echo "[AutoBuilder] Aviso: npx cap sync android devolvió error; ejecutando npx cap copy/update + sincronización segura..." | tee -a build-logs/capacitor-sync.log
+            npx cap copy android 2>&1 | tee -a build-logs/capacitor-sync.log || true
+            npx cap update android 2>&1 | tee -a build-logs/capacitor-sync.log || true
+          fi
+          if [ ! -f "android/app/src/main/assets/public/index.html" ]; then
+            echo "[AutoBuilder] Aplicando copia directa de dist/ hacia android/app/src/main/assets/public/..." | tee -a build-logs/capacitor-sync.log
+            rm -rf android/app/src/main/assets/public
+            mkdir -p android/app/src/main/assets/public
+            cp -R "dist/." android/app/src/main/assets/public/
+            if [ -f capacitor.config.json ]; then
+              cp -f capacitor.config.json android/app/src/main/assets/capacitor.config.json
+            fi
+            if [ -f capacitor.plugins.json ]; then
+              cp -f capacitor.plugins.json android/app/src/main/assets/capacitor.plugins.json
+            fi
+          fi
+          rm -rf android/app/src/main/assets/public/.aistudio android/app/src/main/assets/public/.gradle
           test -f android/gradlew
           test -f android/app/src/main/assets/public/index.html
           echo "=== Peso sincronizado en android/app/src/main/assets/public/ ==="
           du -sh android/app/src/main/assets/public
           node scripts/configure-android-game.cjs
 
-      - name: Compilar APK único con Gradle (versión monótona y nombre único)
+      - name: Compilar APK y AAB (.aab) con Gradle (versión monótona y nombre único)
         id: apk_build
         run: |
           set -o pipefail
@@ -138,37 +190,59 @@ jobs:
           [ -n "$RUN_NUM" ] || RUN_NUM=1
           [ "$RUN_NUM" -ge 1 ] || RUN_NUM=1
           EFFECTIVE_CODE=$(( BASE_CODE > RUN_NUM ? BASE_CODE : RUN_NUM ))
-          GRADLE_TASK="assembleDebug"
+          APK_GRADLE_TASK="assembleDebug"
+          AAB_GRADLE_TASK="bundleDebug"
           BUILD_VARIANT="debug"
           if [ "${{ steps.keystore.outputs.has_keystore }}" = "true" ] && [ -f android/autobuilder-release.jks -o -f android/release.jks ]; then
-            GRADLE_TASK="assembleRelease"
+            APK_GRADLE_TASK="assembleRelease"
+            AAB_GRADLE_TASK="bundleRelease"
             BUILD_VARIANT="release"
           fi
           cd android
-          ./gradlew "$GRADLE_TASK" --no-daemon --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" 2>&1 | tee ../build-logs/gradle-android.log
+          ./gradlew "$APK_GRADLE_TASK" "$AAB_GRADLE_TASK" --no-daemon --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" 2>&1 | tee ../build-logs/gradle-android.log
           cd ..
-          BUILT_APK=$(find android/app/build/outputs/apk/"$BUILD_VARIANT" -maxdepth 2 -type f -name "*.apk" ! -name "*unsigned*" | head -n 1 || true)
+          BUILT_APK=$(find android/app/build/outputs/apk/"$BUILD_VARIANT" -maxdepth 2 -type f -name "*.apk" ! -name "*unsigned*" 2>/dev/null | head -n 1 || true)
           if [ -z "$BUILT_APK" ]; then
-            BUILT_APK=$(find android/app/build/outputs/apk -type f -name "*.apk" | head -n 1 || true)
+            BUILT_APK=$(find android/app/build/outputs/apk -type f -name "*.apk" 2>/dev/null | head -n 1 || true)
           fi
           test -n "$BUILT_APK"
           FINAL_APK_NAME="rutacobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.apk"
           cp -f "$BUILT_APK" "dist-apk/$FINAL_APK_NAME"
           ls -lh "dist-apk/$FINAL_APK_NAME"
-          echo "apk_path=dist-apk/$FINAL_APK_NAME" >> "$GITHUB_OUTPUT"
-          echo "artifact_name=rutacobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
 
-      - name: Subir APK único listo para descargar
+          BUILT_AAB=$(find android/app/build/outputs/bundle/"$BUILD_VARIANT" -maxdepth 2 -type f -name "*.aab" 2>/dev/null | head -n 1 || true)
+          if [ -z "$BUILT_AAB" ]; then
+            BUILT_AAB=$(find android/app/build/outputs/bundle -type f -name "*.aab" 2>/dev/null | head -n 1 || true)
+          fi
+          test -n "$BUILT_AAB"
+          FINAL_AAB_NAME="rutacobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.aab"
+          cp -f "$BUILT_AAB" "dist-apk/$FINAL_AAB_NAME"
+          ls -lh "dist-apk/$FINAL_AAB_NAME"
+
+          echo "apk_path=dist-apk/$FINAL_APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "aab_path=dist-apk/$FINAL_AAB_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_artifact_name=rutacobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
+          echo "aab_artifact_name=rutacobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-AAB" >> "$GITHUB_OUTPUT"
+
+      - name: Subir APK Android listo para descargar
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: ${{ steps.apk_build.outputs.artifact_name }}
+          name: ${{ steps.apk_build.outputs.apk_artifact_name }}
           path: dist-apk/*.apk
+          if-no-files-found: error
+
+      - name: Subir Android App Bundle (.aab) listo para descargar
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.apk_build.outputs.aab_artifact_name }}
+          path: dist-apk/*.aab
           if-no-files-found: error
 
       - name: Subir logs de diagnóstico en caso de fallo
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: rutacobro-Android-Logs
           path: build-logs/*.log
