@@ -1,0 +1,12 @@
+{
+  "appId": "com.autobuilder.rutacobro",
+  "appName": "Ruta Cobro",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
