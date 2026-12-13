@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Win7 Bridge Studio</title>
+    <meta name="description" content="Rust cdylib manifest formatter and Windows 7 Win32 API compatibility shim generator for windows-sys 0.59." />
+    <meta property="og:title" content="Win7 Bridge Studio" />
+    <meta property="og:description" content="Rust cdylib manifest formatter and Windows 7 Win32 API compatibility shim generator for windows-sys 0.59." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&family=Public+Sans:wght@400;500;600&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <link rel="icon" type="image/png" href="./icon.png" />
+</head>
+  <body
+    class="bg-[#070A12] text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-100"
+    style="margin:0;background-color:#070A12;color:#f1f5f9;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;"
+  >
+    <div id="root">
+      <div
+        id="win7-boot-fallback"
+        style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background-color:#070A12;color:#f1f5f9;"
+      >
+        <div
+          style="max-width:520px;width:100%;background:#0e1525;border:1px solid rgba(34,211,238,0.35);border-radius:4px;padding:24px;"
+        >
+          <div style="font-size:16px;font-weight:700;color:#22d3ee;margin-bottom:6px;">
+            Win7 Bridge Studio
+          </div>
+          <div id="win7-boot-status" style="font-size:13px;color:#cbd5e1;line-height:1.5;">
+            Iniciando consola visual de compatibilidad para Windows 7 SP1 x64...
+          </div>
+          <div
+            id="win7-boot-error"
+            style="display:none;margin-top:14px;padding:12px;border-radius:4px;background:#2a0b18;border:1px solid rgba(244,63,94,0.45);color:#fda4af;font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;"
+          ></div>
+          <div id="win7-boot-actions" style="display:none;margin-top:14px;">
+            <button
+              type="button"
+              onclick="window.location.reload()"
+              style="padding:8px 14px;border:1px solid #22d3ee;border-radius:3px;background:#083344;color:#ecfeff;font-size:12px;font-weight:600;cursor:pointer;"
+            >
+              Reintentar carga
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var mostrado = false;
+        function mostrarDiagnostico(detalle) {
+          if (window.__WIN7_STUDIO_MOUNTED__ || mostrado) return;
+          mostrado = true;
+          var statusEl = document.getElementById('win7-boot-status');
+          var errEl = document.getElementById('win7-boot-error');
+          var actEl = document.getElementById('win7-boot-actions');
+          if (statusEl) {
+            statusEl.textContent =
+              'No se pudo completar el arranque visual de la aplicación. Revisa el diagnóstico:';
+          }
+          if (errEl) {
+            errEl.style.display = 'block';
+            errEl.textContent =
+              detalle +
+              '\nOrigen: ' +
+              window.location.href +
+              '\nMotor: ' +
+              navigator.userAgent;
+          }
+          if (actEl) {
+            actEl.style.display = 'block';
+          }
+        }
+        window.addEventListener(
+          'error',
+          function (ev) {
+            var msg =
+              (ev && ev.message) ||
+              (ev && ev.target && ev.target.src
+                ? 'No se pudo cargar el script: ' + ev.target.src
+                : 'Error inesperado al cargar módulos.');
+            mostrarDiagnostico(msg);
+          },
+          true
+        );
+        window.addEventListener('unhandledrejection', function (ev) {
+          var reason = ev && ev.reason ? String(ev.reason) : 'Promesa rechazada en el arranque.';
+          mostrarDiagnostico(reason);
+        });
+        window.setTimeout(function () {
+          if (!window.__WIN7_STUDIO_MOUNTED__) {
+            mostrarDiagnostico(
+              'Tiempo de espera agotado al iniciar los módulos de interfaz (verifica ruta ./assets y renderizado por software).'
+            );
+          }
+        }, 6000);
+      })();
+    </script>
+    <script type="module" src="./src/main.tsx"></script>
+  </body>
+</html>
