@@ -1,0 +1,24 @@
+LIBRARY win7_bridge
+EXPORTS
+    GetSystemTimePreciseAsFileTime
+    WaitOnAddress
+    WakeByAddressSingle
+    WakeByAddressAll
+    SetThreadDescription
+    GetThreadDescription
+    GetDpiForWindow
+    GetDpiForSystem
+    DiscardVirtualMemory
+    PathCchCombine
+    RtlGetVersion
+    GetVersionExW
+    Win7BridgeLeerPebVersion
+    Win7BridgeEstadoActivo
+    CreateFileW
+    GetFileAttributesW
+    CreateDirectoryW
+    CreateProcessW
+    CreateProcessAsUserW
+    Win7BridgeInyectarProcesoHijo
+    Win7BridgeEstadoCaja
+    Win7BridgeResolverRutaCajaW
