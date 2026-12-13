@@ -1,0 +1,16 @@
+{
+  "sessionId": "smoke-titan-1",
+  "updatedAt": "2026-12-12T21:38:38.442Z",
+  "turns": [
+    {
+      "role": "user",
+      "text": "Hola, cómo estás",
+      "createdAt": "2026-12-12T21:38:38.442Z"
+    },
+    {
+      "role": "assistant",
+      "text": "Hola, ¿cómo vas?",
+      "createdAt": "2026-12-12T21:38:38.442Z"
+    }
+  ]
+}

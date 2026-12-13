@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "mode": "moderado",
+  "dailyLimit": 10000,
+  "dayKey": "2026-12-12",
+  "todayNeurons": 0,
+  "todayTokens": 3376,
+  "todayExternalCalls": 4,
+  "todayLocalBypassedCalls": 5,
+  "todayFreeRequests": 4,
+  "todayFreeTokens": 3376,
+  "dailyRequestLimit": 45,
+  "dailyTokenLimit": 60000,
+  "lastTurnNeurons": 0,
+  "lastTurnTokens": 0,
+  "lastTurnProvider": "titan-respaldo-natural",
+  "sessions": {
+    "default": {
+      "neurons": 0,
+      "turns": 13,
+      "updatedAt": "2026-12-12T22:30:09.073Z"
+    },
+    "smoke-titan-1": {
+      "neurons": 0,
+      "turns": 1,
+      "updatedAt": "2026-12-12T21:38:38.441Z"
+    }
+  },
+  "updatedAt": "2026-12-12T22:30:09.073Z"
+}
