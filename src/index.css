@@ -1,0 +1,320 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-sans: "Public Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Consolas", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #070a12;
+    color: #e2e8f0;
+    font-family: var(--font-sans);
+    min-height: 100%;
+    color-scheme: dark;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  code,
+  pre,
+  textarea.font-mono {
+    font-family: var(--font-mono);
+  }
+
+  /* Compensación de legibilidad en pantallas clásicas de Windows 7 */
+  input[type="checkbox"] {
+    accent-color: #22d3ee;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #090d18;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 2px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #0891b2;
+  }
+}
+
+/* Superficie técnica de alto contraste calibrada para monitores clásicos de Windows 7 */
+.cyber-grid-bg {
+  background-color: #060912;
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(34, 211, 238, 0.08), transparent 70%),
+    linear-gradient(to right, rgba(56, 189, 248, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+}
+
+.cyber-panel {
+  background: linear-gradient(180deg, #10182b 0%, #0a101d 100%);
+  border: 1px solid rgba(100, 116, 139, 0.48);
+  border-top-color: rgba(148, 163, 184, 0.58);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 10px 26px rgba(2, 5, 14, 0.72);
+}
+
+.cyber-panel-cyan {
+  background: linear-gradient(180deg, #101c32 0%, #091120 100%);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  border-top-color: rgba(103, 232, 249, 0.72);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1px 0 rgba(165, 243, 252, 0.16),
+    inset 0 -1px 0 rgba(2, 6, 18, 0.65),
+    0 14px 32px rgba(2, 5, 14, 0.8),
+    0 0 18px rgba(34, 211, 238, 0.1);
+}
+
+/* Botones sólidos o sencillos con bisel de corte a 45° */
+.cyber-cut {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% 100%,
+    11px 100%,
+    0 calc(100% - 11px)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(2, 6, 18, 0.45);
+}
+
+.cyber-cut-sm {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% 100%,
+    8px 100%,
+    0 calc(100% - 8px)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(2, 6, 18, 0.45);
+}
+
+/* Contenedor de sombra proyectada sin recorte para tarjetas con bordes angulados */
+.win7-angled-wrap {
+  --win7-rim-hi: rgba(165, 243, 252, 0.92);
+  --win7-rim-mid: rgba(34, 211, 238, 0.68);
+  --win7-rim-lo: rgba(14, 116, 144, 0.55);
+  --win7-surface-top: #101b30;
+  --win7-surface-bot: #09101e;
+  --win7-sheen: rgba(103, 232, 249, 0.08);
+  --win7-corner-glint: rgba(165, 243, 252, 0.14);
+  --win7-glow: rgba(34, 211, 238, 0.16);
+  filter: drop-shadow(0 8px 14px rgba(2, 5, 14, 0.85))
+    drop-shadow(0 2px 6px var(--win7-glow));
+  transition:
+    transform 150ms ease,
+    filter 150ms ease;
+}
+
+.win7-angled-wrap.win7-interactive:hover {
+  transform: translateY(-1px);
+  filter: drop-shadow(0 11px 18px rgba(2, 5, 14, 0.92))
+    drop-shadow(0 2px 10px var(--win7-glow))
+    brightness(1.07);
+}
+
+/* Tarjeta con borde continuo a 45° (bisel iluminado superior-izquierdo y sombra inferior-derecha) */
+.win7-angled-card,
+.win7-angled-card-sm {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  background: linear-gradient(
+    135deg,
+    var(--win7-rim-hi) 0%,
+    var(--win7-rim-mid) 38%,
+    var(--win7-rim-lo) 78%,
+    rgba(30, 41, 59, 0.95) 100%
+  );
+}
+
+.win7-angled-card {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% 100%,
+    12px 100%,
+    0 calc(100% - 12px)
+  );
+}
+
+.win7-angled-card::before,
+.win7-angled-card::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+  clip-path: polygon(
+    0 0,
+    calc(100% - 11.4px) 0,
+    100% 11.4px,
+    100% 100%,
+    11.4px 100%,
+    0 calc(100% - 11.4px)
+  );
+}
+
+.win7-angled-card-sm {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% 100%,
+    8px 100%,
+    0 calc(100% - 8px)
+  );
+}
+
+.win7-angled-card-sm::before,
+.win7-angled-card-sm::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+  clip-path: polygon(
+    0 0,
+    calc(100% - 7.4px) 0,
+    100% 7.4px,
+    100% 100%,
+    7.4px 100%,
+    0 calc(100% - 7.4px)
+  );
+}
+
+.win7-angled-card::before,
+.win7-angled-card-sm::before {
+  z-index: -2;
+  background: linear-gradient(180deg, var(--win7-surface-top) 0%, var(--win7-surface-bot) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 1px 0 0 rgba(255, 255, 255, 0.06),
+    inset 0 -10px 18px rgba(2, 5, 14, 0.55);
+}
+
+.win7-angled-card::after,
+.win7-angled-card-sm::after {
+  z-index: -1;
+  background:
+    linear-gradient(
+      124deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      var(--win7-sheen) 15%,
+      rgba(255, 255, 255, 0.025) 29%,
+      transparent 46%
+    ),
+    radial-gradient(circle at 100% 0%, var(--win7-corner-glint) 0%, transparent 28%);
+}
+
+.win7-angled-card:focus-visible,
+.win7-angled-card-sm:focus-visible {
+  outline: none;
+}
+
+.win7-angled-card:focus-visible::after,
+.win7-angled-card-sm:focus-visible::after {
+  box-shadow: inset 0 0 0 2px var(--win7-rim-hi);
+}
+
+/* Variantes semánticas de alto contraste para tarjetas de estado y acción */
+.win7-tone-cyan {
+  --win7-rim-hi: #a5f3fc;
+  --win7-rim-mid: rgba(34, 211, 238, 0.78);
+  --win7-rim-lo: rgba(14, 116, 144, 0.65);
+  --win7-surface-top: #0f2036;
+  --win7-surface-bot: #091221;
+  --win7-sheen: rgba(34, 211, 238, 0.1);
+  --win7-corner-glint: rgba(165, 243, 252, 0.18);
+  --win7-glow: rgba(34, 211, 238, 0.2);
+}
+
+.win7-tone-emerald {
+  --win7-rim-hi: #a7f3d0;
+  --win7-rim-mid: rgba(52, 211, 153, 0.78);
+  --win7-rim-lo: rgba(6, 95, 70, 0.68);
+  --win7-surface-top: #0d2326;
+  --win7-surface-bot: #08141a;
+  --win7-sheen: rgba(52, 211, 153, 0.1);
+  --win7-corner-glint: rgba(167, 243, 208, 0.18);
+  --win7-glow: rgba(16, 185, 129, 0.2);
+}
+
+.win7-tone-amber {
+  --win7-rim-hi: #fef08a;
+  --win7-rim-mid: rgba(251, 191, 36, 0.8);
+  --win7-rim-lo: rgba(146, 64, 14, 0.7);
+  --win7-surface-top: #231c12;
+  --win7-surface-bot: #111015;
+  --win7-sheen: rgba(251, 191, 36, 0.1);
+  --win7-corner-glint: rgba(254, 240, 138, 0.18);
+  --win7-glow: rgba(245, 158, 11, 0.2);
+}
+
+.win7-tone-fuchsia {
+  --win7-rim-hi: #f5d0fe;
+  --win7-rim-mid: rgba(232, 121, 249, 0.78);
+  --win7-rim-lo: rgba(112, 26, 117, 0.72);
+  --win7-surface-top: #221431;
+  --win7-surface-bot: #100c1e;
+  --win7-sheen: rgba(232, 121, 249, 0.1);
+  --win7-corner-glint: rgba(245, 208, 254, 0.18);
+  --win7-glow: rgba(217, 70, 239, 0.2);
+}
+
+.win7-tone-rose {
+  --win7-rim-hi: #fecdd3;
+  --win7-rim-mid: rgba(251, 113, 133, 0.82);
+  --win7-rim-lo: rgba(159, 18, 57, 0.72);
+  --win7-surface-top: #281320;
+  --win7-surface-bot: #130b14;
+  --win7-sheen: rgba(251, 113, 133, 0.1);
+  --win7-corner-glint: rgba(254, 205, 211, 0.18);
+  --win7-glow: rgba(244, 63, 94, 0.2);
+}
+
+.win7-tone-slate {
+  --win7-rim-hi: #cbd5e1;
+  --win7-rim-mid: rgba(148, 163, 184, 0.55);
+  --win7-rim-lo: rgba(51, 65, 85, 0.75);
+  --win7-surface-top: #131c30;
+  --win7-surface-bot: #0b1120;
+  --win7-sheen: rgba(226, 232, 240, 0.06);
+  --win7-corner-glint: rgba(226, 232, 240, 0.12);
+  --win7-glow: rgba(15, 23, 42, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

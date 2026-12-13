@@ -1,0 +1,32 @@
+[package]
+name = "win7_prop_shell"
+version = "0.1.0"
+edition = "2021"
+authors = ["María Mutante Estudio — Director: Rubén Correa"]
+description = "Win7 Bridge Propiedades (Extensión Shell en modo usuario para Windows 7 SP1)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_UI_Controls",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+winres = "0.1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,11 @@
+node_modules/
+build/
+dist/
+release/
+win7_bridge_bin/
+build-artifacts/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
