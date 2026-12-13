@@ -27,6 +27,7 @@ jobs:
           if ((Test-Path "package-lock.json") -and (npm ci --legacy-peer-deps | Out-Null; $LASTEXITCODE -eq 0)) {
             Write-Host "[AutoBuilder] Dependencias instaladas con npm ci."
           } else {
+            npm cache clean --force | Out-Null
             npm install --legacy-peer-deps
           }
           npm run build
