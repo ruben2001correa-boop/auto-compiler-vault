@@ -1,0 +1,11 @@
+.DS_Store
+.env
+local.properties
+*.keystore
+*.jks
+*.p12
+.build-outputs/
+node_modules/
+dist/
+tsconfig.tsbuildinfo
+android/

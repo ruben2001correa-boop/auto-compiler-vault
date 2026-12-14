@@ -1,0 +1,607 @@
+name: Compilar APK y AAB Android (Ruta-Cobro)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-android:
+    name: Generar APK y AAB (.aab) Android
+    runs-on: ubuntu-latest
+    env:
+      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3584m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
+      JAVA_OPTS: "-Xmx3584m -XX:MaxMetaspaceSize=768m"
+      NODE_OPTIONS: "--max-old-space-size=4096"
+      RESOLVED_APP_ID: "com.autobuilder.rutacobro"
+      APP_KEYSTORE_ID: "ks_com_autobuilder_rutacobro"
+      APP_KEY_ALIAS: "ruta-cobro"
+      EXPECTED_CERT_SHA256: ""
+      VITE_WOMPI_PUBLIC_KEY: ${{ secrets.VITE_WOMPI_PUBLIC_KEY }}
+      VITE_WOMPI_PAYMENT_LINK: ${{ secrets.VITE_WOMPI_PAYMENT_LINK }}
+      WOMPI_PUBLIC_KEY: ${{ secrets.WOMPI_PUBLIC_KEY }}
+      WOMPI_PAYMENT_LINK: ${{ secrets.WOMPI_PAYMENT_LINK }}
+    steps:
+      - name: Descargar código de la rama compilada
+        uses: actions/checkout@v5
+
+      - name: Configurar Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Configurar Java 21 Temurin
+        id: setup-java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Fijar JAVA_HOME a JDK 21
+        run: |
+          echo "JAVA_HOME=${{ steps.setup-java.outputs.path }}" >> "$GITHUB_ENV"
+          echo "${{ steps.setup-java.outputs.path }}/bin" >> "$GITHUB_PATH"
+          java -version
+
+      - name: Cargar variables de entorno (.env y pasarela Wompi)
+        run: |
+          node <<'EOF'
+          const fs = require('fs');
+          const out = process.env.GITHUB_ENV;
+          const loaded = {};
+          for (const file of ['.env', '.env.production', '.env.local']) {
+            if (!fs.existsSync(file)) continue;
+            for (const rawLine of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+              const line = rawLine.trim();
+              if (!line || line.startsWith('#')) continue;
+              const eq = line.indexOf('=');
+              if (eq <= 0) continue;
+              const key = line.slice(0, eq).trim().replace(/^export\s+/, '');
+              let val = line.slice(eq + 1).trim();
+              if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+                val = val.slice(1, -1);
+              }
+              if (key) loaded[key] = val;
+            }
+          }
+          const pick = (k) => (process.env[k] && process.env[k].trim()) ? process.env[k].trim() : (loaded[k] || '');
+          const pubKey = pick('VITE_WOMPI_PUBLIC_KEY') || pick('WOMPI_PUBLIC_KEY');
+          const payLink = pick('VITE_WOMPI_PAYMENT_LINK') || pick('WOMPI_PAYMENT_LINK');
+          const merged = { ...loaded };
+          if (pubKey) {
+            merged.VITE_WOMPI_PUBLIC_KEY = pubKey;
+            merged.WOMPI_PUBLIC_KEY = pubKey;
+          }
+          if (payLink) {
+            merged.VITE_WOMPI_PAYMENT_LINK = payLink;
+            merged.WOMPI_PAYMENT_LINK = payLink;
+          }
+          if (out) {
+            const lines = [];
+            for (const [k, v] of Object.entries(merged)) {
+              if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) continue;
+              const isWompi = k === 'VITE_WOMPI_PUBLIC_KEY' || k === 'WOMPI_PUBLIC_KEY' || k === 'VITE_WOMPI_PAYMENT_LINK' || k === 'WOMPI_PAYMENT_LINK';
+              if (!isWompi && process.env[k] && process.env[k].trim()) continue;
+              lines.push(k + '=' + String(v).replace(/\r?\n/g, ' '));
+            }
+            if (lines.length) fs.appendFileSync(out, lines.join('\n') + '\n');
+          }
+          console.log('[AutoBuilder] Entorno listo (WOMPI_PUBLIC_KEY=' + (pubKey ? 'configurada' : 'vacía') + ', WOMPI_PAYMENT_LINK=' + (payLink ? 'configurado' : 'vacío') + ')');
+          EOF
+
+      - name: Caché segura de Gradle
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle', 'android/**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'app/**/*.gradle', 'app/**/*.gradle.kts', '*.gradle', '*.gradle.kts') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Limpiar cachés residuales, instalar dependencias y compilar web
+        run: |
+          test -f package.json
+          rm -rf .aistudio .autobuilder-cache .gradle android/.gradle android/build android/app/build android/.cxx app/.gradle app/build app/.cxx dist-apk dist-aab build-logs dist-electron dist-linux android/local.properties local.properties "dist"
+          rm -rf ~/.gradle/caches/build-cache-* ~/.gradle/caches/transforms-* 2>/dev/null || true
+          rm -f scripts/android-packaging-state.json
+          echo "[AutoBuilder] Limpieza previa completada (.gradle, android/.gradle, android/app/build, "dist")."
+          if [ -f package-lock.json ] && npm ci --legacy-peer-deps; then
+            echo "[AutoBuilder] Dependencias instaladas con npm ci."
+          else
+            npm cache clean --force || true
+            npm install --legacy-peer-deps
+          fi
+          npm run build
+          test -f "dist/index.html"
+          echo "=== Peso total de dist/ ==="
+          du -sh "dist"
+
+      - name: Evaluar estrategia de firma aislada por aplicación (Secret o Bóveda protegida)
+        id: signing_env
+        env:
+          APP_SCOPED_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64_COM_AUTOBUILDER_RUTACOBRO }}
+          GLOBAL_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$APP_SCOPED_KEYSTORE_BASE64" ]; then
+            echo "use_keystore_cache=false" >> "$GITHUB_OUTPUT"
+            echo "secret_scope=app" >> "$GITHUB_OUTPUT"
+          elif [ -n "$GLOBAL_KEYSTORE_BASE64" ]; then
+            echo "use_keystore_cache=true" >> "$GITHUB_OUTPUT"
+            echo "secret_scope=global_fallback" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_keystore_cache=true" >> "$GITHUB_OUTPUT"
+            echo "secret_scope=vault" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Caché aislada de bóveda Keystore por aplicación (fuera del repositorio)
+        if: steps.signing_env.outputs.use_keystore_cache == 'true'
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.autobuilder-keystore-vault/ks_com_autobuilder_rutacobro
+          key: android-keystore-v2-${{ runner.os }}-ks_com_autobuilder_rutacobro-${{ github.run_id }}
+          restore-keys: |
+            android-keystore-v2-${{ runner.os }}-ks_com_autobuilder_rutacobro-
+
+      - name: Restaurar o inicializar Keystore aislada de la aplicación (en bóveda protegida)
+        id: keystore
+        env:
+          APP_SCOPED_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64_COM_AUTOBUILDER_RUTACOBRO }}
+          APP_SCOPED_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD_COM_AUTOBUILDER_RUTACOBRO }}
+          APP_SCOPED_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS_COM_AUTOBUILDER_RUTACOBRO }}
+          APP_SCOPED_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD_COM_AUTOBUILDER_RUTACOBRO }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          VAULT_TEMP_DIR="${RUNNER_TEMP:-/tmp}/ab-keystore-vault/ks_com_autobuilder_rutacobro"
+          VAULT_PERSIST_DIR="$HOME/.autobuilder-keystore-vault/ks_com_autobuilder_rutacobro"
+          mkdir -p "$VAULT_TEMP_DIR" "$VAULT_PERSIST_DIR"
+          chmod 700 "$VAULT_TEMP_DIR" "$VAULT_PERSIST_DIR"
+
+          KS_FILE="$VAULT_TEMP_DIR/app-release.jks"
+          PERSIST_KS="$VAULT_PERSIST_DIR/app-release.jks"
+          PERSIST_META="$VAULT_PERSIST_DIR/vault.env"
+          KS_SOURCE="protected_runner_vault"
+
+          if [ -n "$APP_SCOPED_KEYSTORE_BASE64" ]; then
+            printf '%s' "$APP_SCOPED_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_FILE"
+            KS_PASS="${APP_SCOPED_KEYSTORE_PASSWORD:-${ANDROID_KEYSTORE_PASSWORD:-}}"
+            KS_ALIAS="${APP_SCOPED_KEY_ALIAS:-ruta-cobro}"
+            KS_KEY_PASS="${APP_SCOPED_KEY_PASSWORD:-${KS_PASS}}"
+            KS_SOURCE="github_app_secret"
+            echo "[AutoBuilder] Usando Secret aislado exclusivo para com.autobuilder.rutacobro (ANDROID_KEYSTORE_BASE64_COM_AUTOBUILDER_RUTACOBRO)."
+          elif [ -f "$PERSIST_KS" ] && [ -f "$PERSIST_META" ]; then
+            cp -f "$PERSIST_KS" "$KS_FILE"
+            # shellcheck disable=SC1090
+            . "$PERSIST_META"
+            KS_PASS="$VAULT_STORE_PASS"
+            KS_ALIAS="$VAULT_KEY_ALIAS"
+            KS_KEY_PASS="$VAULT_KEY_PASS"
+            KS_SOURCE="protected_runner_vault"
+            echo "[AutoBuilder] Keystore aislada restaurada desde bóveda protegida (ks_com_autobuilder_rutacobro)."
+          elif [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_FILE"
+            KS_PASS="${ANDROID_KEYSTORE_PASSWORD:-}"
+            KS_ALIAS="${ANDROID_KEY_ALIAS:-autobuilder}"
+            KS_KEY_PASS="${ANDROID_KEY_PASSWORD:-${KS_PASS}}"
+            KS_SOURCE="github_shared_secret"
+            echo "[AutoBuilder] Usando Secret compartido ANDROID_KEYSTORE_BASE64 (validando huella para com.autobuilder.rutacobro)."
+          else
+            KS_PASS=$(node -e "console.log(require('crypto').randomBytes(20).toString('hex'))")
+            KS_KEY_PASS="$KS_PASS"
+            KS_ALIAS="ruta-cobro"
+            keytool -genkeypair -v -keystore "$KS_FILE" -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias "$KS_ALIAS" -storepass "$KS_PASS" -keypass "$KS_KEY_PASS" -dname "CN=ruta-cobro, O=AutoBuilder Studio, OU=ks_com_autobuilder_rutacobro, C=ES"
+            cp -f "$KS_FILE" "$PERSIST_KS"
+            printf "VAULT_STORE_PASS='%s'\nVAULT_KEY_ALIAS='%s'\nVAULT_KEY_PASS='%s'\n" "$KS_PASS" "$KS_ALIAS" "$KS_KEY_PASS" > "$PERSIST_META"
+            chmod 600 "$PERSIST_KS" "$PERSIST_META"
+            KS_SOURCE="protected_runner_vault"
+            echo "[AutoBuilder] Keystore PKCS12 aislada inicializada fuera del repo para com.autobuilder.rutacobro."
+          fi
+
+          chmod 600 "$KS_FILE"
+          if [ -z "$KS_PASS" ]; then
+            echo "::error::Falta la contraseña del keystore (ANDROID_KEYSTORE_PASSWORD) para firmar el release."
+            exit 1
+          fi
+          echo "::add-mask::$KS_PASS"
+          if [ -n "$KS_KEY_PASS" ]; then
+            echo "::add-mask::$KS_KEY_PASS"
+          fi
+
+          # Validar apertura real de keystore con keytool y extraer huella SHA-256 pública
+          KEYTOOL_INFO=$(keytool -list -v -keystore "$KS_FILE" -storepass "$KS_PASS" -alias "$KS_ALIAS" 2>&1 || true)
+          if ! printf '%s' "$KEYTOOL_INFO" | grep -qiE 'SHA256:|SHA-256:'; then
+            echo "::error::No se pudo validar el keystore con keytool (alias=$KS_ALIAS). Verifica contraseña/alias."
+            printf '%s\n' "$KEYTOOL_INFO"
+            exit 1
+          fi
+          CERT_SHA256=$(printf '%s\n' "$KEYTOOL_INFO" | grep -iE 'SHA256:|SHA-256:' | head -n 1 | sed -E 's/.*SHA-?256:\s*//I' | tr -d ':[:space:]' | tr 'A-F' 'a-f')
+          KS_FILE_SHA256=$(sha256sum "$KS_FILE" | awk '{print $1}')
+          if [ -n "$EXPECTED_CERT_SHA256" ] && [ -n "$CERT_SHA256" ] && [ "$CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::Colisión o cambio de keystore detectado para com.autobuilder.rutacobro: esperado SHA256=$EXPECTED_CERT_SHA256, recibido=$CERT_SHA256."
+            exit 1
+          fi
+
+          echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+          echo "keystore_source=$KS_SOURCE" >> "$GITHUB_OUTPUT"
+          echo "cert_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
+          echo "keystore_sha256=$KS_FILE_SHA256" >> "$GITHUB_OUTPUT"
+          echo "ANDROID_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=${KS_KEY_PASS:-$KS_PASS}" >> "$GITHUB_ENV"
+          echo "[AutoBuilder] Keystore validada (ks_com_autobuilder_rutacobro · alias=$KS_ALIAS · certSHA256=$CERT_SHA256)."
+
+      - name: Sincronizar assets web hacia Android conservando MainActivity.kt y AndroidManifest.xml
+        run: |
+          set -o pipefail
+          test -f "dist/index.html"
+          mkdir -p build-logs
+          if [ -f "android/app/build.gradle" ] || [ -f "android/app/build.gradle.kts" ]; then
+            ANDROID_ROOT="android"
+            APP_MODULE_DIR="android/app"
+            ASSETS_PUBLIC_DIR="android/app/src/main/assets/public"
+            ASSETS_BASE_DIR="android/app/src/main/assets"
+            IS_ROOT_APP_PROJECT="false"
+          elif [ -f "app/build.gradle" ] || [ -f "app/build.gradle.kts" ] || [ -f "app/src/main/AndroidManifest.xml" ]; then
+            ANDROID_ROOT="."
+            APP_MODULE_DIR="app"
+            ASSETS_PUBLIC_DIR="app/src/main/assets/public"
+            ASSETS_BASE_DIR="app/src/main/assets"
+            IS_ROOT_APP_PROJECT="true"
+            echo "[AutoBuilder] Proyecto Android nativo con módulo raíz app/ detectado; preservando MainActivity.kt, AndroidManifest.xml y configuración Gradle." | tee -a build-logs/capacitor-sync.log
+          else
+            ANDROID_ROOT="android"
+            APP_MODULE_DIR="android/app"
+            ASSETS_PUBLIC_DIR="android/app/src/main/assets/public"
+            ASSETS_BASE_DIR="android/app/src/main/assets"
+            IS_ROOT_APP_PROJECT="false"
+          fi
+
+          echo "ANDROID_ROOT=$ANDROID_ROOT" >> "$GITHUB_ENV"
+          echo "APP_MODULE_DIR=$APP_MODULE_DIR" >> "$GITHUB_ENV"
+          echo "ASSETS_PUBLIC_DIR=$ASSETS_PUBLIC_DIR" >> "$GITHUB_ENV"
+
+          rm -rf .aistudio .gradle android/.gradle android/build android/app/build android/.cxx android/local.properties local.properties
+          if [ "$IS_ROOT_APP_PROJECT" = "true" ]; then
+            rm -rf app/.gradle app/build app/.cxx
+            rm -rf "$ASSETS_PUBLIC_DIR"
+            mkdir -p "$ASSETS_PUBLIC_DIR"
+            cp -R "dist/." "$ASSETS_PUBLIC_DIR/"
+            if [ -f capacitor.config.json ]; then cp -f capacitor.config.json "$ASSETS_BASE_DIR/capacitor.config.json"; fi
+            if [ -f capacitor.plugins.json ]; then cp -f capacitor.plugins.json "$ASSETS_BASE_DIR/capacitor.plugins.json"; fi
+            if [ ! -f "./gradlew" ]; then
+              echo "[AutoBuilder] Aviso: gradlew no encontrado en raíz; inicializando wrapper Gradle sin sobrescribir app/..." | tee -a build-logs/capacitor-sync.log
+              gradle wrapper || true
+            fi
+          else
+            rm -rf "$ASSETS_PUBLIC_DIR"
+            rm -f scripts/android-packaging-state.json
+            if [ -f capacitor.config.json ]; then
+              rm -f capacitor.config.ts capacitor.config.js capacitor.config.mjs capacitor.config.cjs
+            fi
+            if [ ! -f "android/gradlew" ] || ( [ ! -f "android/app/build.gradle" ] && [ ! -f "android/app/build.gradle.kts" ] ) || ( [ ! -f "android/settings.gradle" ] && [ ! -f "android/settings.gradle.kts" ] ) || ( [ ! -f "android/build.gradle" ] && [ ! -f "android/build.gradle.kts" ] ); then
+              if [ -d "android" ]; then
+                echo "[AutoBuilder] Carpeta android/ parcial detectada; respaldando configuración previa y generando plantilla Capacitor limpia..." | tee -a build-logs/capacitor-sync.log
+                mkdir -p /tmp/ab-android-preserve
+                cp -a android/. /tmp/ab-android-preserve/ 2>/dev/null || true
+                rm -rf android
+              fi
+              npx cap add android 2>&1 | tee -a build-logs/capacitor-sync.log
+              if [ -d /tmp/ab-android-preserve ]; then
+                for f in version.properties; do
+                  if [ -f "/tmp/ab-android-preserve/$f" ] && [ ! -f "android/$f" ]; then
+                    cp -f "/tmp/ab-android-preserve/$f" "android/$f"
+                  fi
+                done
+                rm -rf /tmp/ab-android-preserve
+              fi
+            fi
+            mkdir -p "$ASSETS_PUBLIC_DIR"
+            if ! npx cap sync android 2>&1 | tee -a build-logs/capacitor-sync.log; then
+              echo "[AutoBuilder] Aviso: npx cap sync android devolvió error; ejecutando npx cap copy/update + sincronización segura..." | tee -a build-logs/capacitor-sync.log
+              npx cap copy android 2>&1 | tee -a build-logs/capacitor-sync.log || true
+              npx cap update android 2>&1 | tee -a build-logs/capacitor-sync.log || true
+            fi
+            if [ ! -f "$ASSETS_PUBLIC_DIR/index.html" ]; then
+              echo "[AutoBuilder] Aplicando copia directa de dist/ hacia $ASSETS_PUBLIC_DIR/..." | tee -a build-logs/capacitor-sync.log
+              rm -rf "$ASSETS_PUBLIC_DIR"
+              mkdir -p "$ASSETS_PUBLIC_DIR"
+              cp -R "dist/." "$ASSETS_PUBLIC_DIR/"
+              if [ -f capacitor.config.json ]; then
+                cp -f capacitor.config.json "$ASSETS_BASE_DIR/capacitor.config.json"
+              fi
+              if [ -f capacitor.plugins.json ]; then
+                cp -f capacitor.plugins.json "$ASSETS_BASE_DIR/capacitor.plugins.json"
+              fi
+            fi
+            if [ -d "app/src/main" ]; then
+              rm -rf app/src/main/assets/public
+              mkdir -p app/src/main/assets/public
+              cp -R "dist/." app/src/main/assets/public/
+            fi
+          fi
+
+          rm -rf "$ASSETS_PUBLIC_DIR/.aistudio" "$ASSETS_PUBLIC_DIR/.gradle"
+          test -f "$ANDROID_ROOT/gradlew"
+          test -f "$ASSETS_PUBLIC_DIR/index.html"
+          echo "=== Peso sincronizado en $ASSETS_PUBLIC_DIR/ ==="
+          du -sh "$ASSETS_PUBLIC_DIR"
+          node scripts/configure-android-game.cjs
+
+      - name: Compilar, alinear (zipalign), firmar (v1/v2/v3) y verificar APK/AAB con apksigner
+        id: apk_build
+        run: |
+          set -E
+          set -e
+          set -o pipefail
+          SUBSTEP="init"
+          ANDROID_ROOT="${ANDROID_ROOT:-android}"
+          APP_MODULE_DIR="${APP_MODULE_DIR:-android/app}"
+          cleanup_android_daemons() {
+            if [ -f "$ANDROID_ROOT/gradlew" ]; then
+              (cd "$ANDROID_ROOT" && ./gradlew --stop >/dev/null 2>&1 || true)
+            fi
+          }
+          on_step_err() {
+            local rc=$?
+            echo "::error::[AutoBuilder Paso 13] Fallo exacto en subpaso='${SUBSTEP}' (línea=$1, código=${rc})."
+            if [ -f build-logs/gradle-android.log ]; then
+              echo "=== [AutoBuilder Diagnóstico Paso 13] Bloque FAILURE / What went wrong de Gradle ==="
+              awk '/FAILURE: Build failed/{flag=1} flag{print} /* Try:/{flag=0}' build-logs/gradle-android.log | head -n 45 || true
+              ROOT_CAUSE_LINE=$(grep -E '^[[:space:]]*> ' build-logs/gradle-android.log | head -n 1 || true)
+              if [ -n "$ROOT_CAUSE_LINE" ]; then
+                echo "::error::[AutoBuilder Gradle Causa Raíz] $ROOT_CAUSE_LINE"
+              fi
+              echo "=== Últimas 45 líneas de build-logs/gradle-android.log ==="
+              tail -n 45 build-logs/gradle-android.log || true
+            fi
+            rm -f dist-apk/*.apk dist-apk/*.aab "${RUNNER_TEMP:-/tmp}/ruta-cobro-aligned.apk" 2>/dev/null || true
+            ls -la "$APP_MODULE_DIR/build/outputs/apk" "$APP_MODULE_DIR/build/outputs/bundle" dist-apk 2>/dev/null || true
+            cleanup_android_daemons
+            exit "$rc"
+          }
+          trap 'on_step_err $LINENO' ERR
+          trap 'cleanup_android_daemons' EXIT
+
+          java -version
+          chmod +x "$ANDROID_ROOT/gradlew"
+          mkdir -p build-logs dist-apk
+
+          SUBSTEP="resolve_version_and_keystore"
+          echo "[AutoBuilder Paso 13 · 1/8] Validando versión y keystore aislada para com.autobuilder.rutacobro..."
+          RAW_VNAME=$(printf '%s' "1.0.0" | sed 's/^[vV]*//' | tr -cd 'a-zA-Z0-9._-')
+          if [ -z "$RAW_VNAME" ] || [ "$RAW_VNAME" = "0" ] || [ "$RAW_VNAME" = "0.0" ] || [ "$RAW_VNAME" = "0.0.0" ] || [ "$RAW_VNAME" = "null" ] || [ "$RAW_VNAME" = "undefined" ]; then
+            EFFECTIVE_VNAME="1.0.0"
+          else
+            EFFECTIVE_VNAME="$RAW_VNAME"
+          fi
+          BASE_CODE=$(printf '%s' "80" | tr -cd '0-9')
+          [ -n "$BASE_CODE" ] || BASE_CODE=1
+          [ "$BASE_CODE" -ge 1 ] || BASE_CODE=1
+          RUN_NUM=$(printf '%s' "${GITHUB_RUN_NUMBER:-1}" | tr -cd '0-9')
+          [ -n "$RUN_NUM" ] || RUN_NUM=1
+          [ "$RUN_NUM" -ge 1 ] || RUN_NUM=1
+          EFFECTIVE_CODE=$(( BASE_CODE > RUN_NUM ? BASE_CODE : RUN_NUM ))
+
+          if [ "${{ steps.keystore.outputs.has_keystore }}" != "true" ] || [ -z "${ANDROID_KEYSTORE_PATH:-}" ] || [ ! -f "$ANDROID_KEYSTORE_PATH" ]; then
+            echo "::error::No existe una keystore válida para firmar com.autobuilder.rutacobro en modo release."
+            exit 1
+          fi
+
+          APK_GRADLE_TASK="assembleRelease"
+          AAB_GRADLE_TASK="bundleRelease"
+          BUILD_VARIANT="release"
+          RESOLVED_WOMPI_PK="${WOMPI_PUBLIC_KEY:-${VITE_WOMPI_PUBLIC_KEY:-}}"
+          RESOLVED_WOMPI_LINK="${WOMPI_PAYMENT_LINK:-${VITE_WOMPI_PAYMENT_LINK:-}}"
+          LOG_DEST="$(pwd)/build-logs/gradle-android.log"
+          : > "$LOG_DEST"
+
+          SUBSTEP="gradle_assemble_release"
+          echo "[AutoBuilder Paso 13 · 2/8] Compilando APK ($APK_GRADLE_TASK v${EFFECTIVE_VNAME} b${EFFECTIVE_CODE})..."
+          if ! (cd "$ANDROID_ROOT" && ./gradlew "$APK_GRADLE_TASK" --no-daemon -Dorg.gradle.daemon=false -Dkotlin.compiler.execution.strategy=in-process --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" -PWOMPI_PUBLIC_KEY="$RESOLVED_WOMPI_PK" -PWOMPI_PAYMENT_LINK="$RESOLVED_WOMPI_LINK" 2>&1 | tee -a "$LOG_DEST"); then
+            if grep -qiE 'OutOfMemoryError|Metaspace|Java heap space|in-process|Kotlin.*daemon' "$LOG_DEST"; then
+              echo "[AutoBuilder] Reintentando $APK_GRADLE_TASK fuera de proceso Kotlin tras error de memoria/daemon..." | tee -a "$LOG_DEST"
+              (cd "$ANDROID_ROOT" && ./gradlew "$APK_GRADLE_TASK" --no-daemon -Dorg.gradle.daemon=false --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" -PWOMPI_PUBLIC_KEY="$RESOLVED_WOMPI_PK" -PWOMPI_PAYMENT_LINK="$RESOLVED_WOMPI_LINK" 2>&1 | tee -a "$LOG_DEST")
+            else
+              echo "::error::[AutoBuilder Paso 13] $APK_GRADLE_TASK falló; deteniendo inmediatamente sin enmascarar la causa raíz."
+              exit 1
+            fi
+          fi
+          cleanup_android_daemons
+
+          SUBSTEP="gradle_bundle_release"
+          echo "[AutoBuilder Paso 13 · 3/8] Compilando AAB ($AAB_GRADLE_TASK)..."
+          if ! (cd "$ANDROID_ROOT" && ./gradlew "$AAB_GRADLE_TASK" --no-daemon -Dorg.gradle.daemon=false -Dkotlin.compiler.execution.strategy=in-process --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" -PWOMPI_PUBLIC_KEY="$RESOLVED_WOMPI_PK" -PWOMPI_PAYMENT_LINK="$RESOLVED_WOMPI_LINK" 2>&1 | tee -a "$LOG_DEST"); then
+            if grep -qiE 'OutOfMemoryError|Metaspace|Java heap space|in-process|Kotlin.*daemon' "$LOG_DEST"; then
+              echo "[AutoBuilder] Reintentando $AAB_GRADLE_TASK fuera de proceso Kotlin tras error de memoria/daemon..." | tee -a "$LOG_DEST"
+              (cd "$ANDROID_ROOT" && ./gradlew "$AAB_GRADLE_TASK" --no-daemon -Dorg.gradle.daemon=false --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" -PWOMPI_PUBLIC_KEY="$RESOLVED_WOMPI_PK" -PWOMPI_PAYMENT_LINK="$RESOLVED_WOMPI_LINK" 2>&1 | tee -a "$LOG_DEST")
+            else
+              echo "::error::[AutoBuilder Paso 13] $AAB_GRADLE_TASK falló; deteniendo inmediatamente sin enmascarar la causa raíz."
+              exit 1
+            fi
+          fi
+          cleanup_android_daemons
+
+          SUBSTEP="locate_build_tools"
+          echo "[AutoBuilder Paso 13 · 4/8] Localizando zipalign, apksigner y aapt2..."
+          SDK_BASE="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS_DIR=""
+          if [ -d "$SDK_BASE/build-tools" ]; then
+            BUILD_TOOLS_DIR=$(find "$SDK_BASE/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1 || true)
+          fi
+          if [ -z "$BUILD_TOOLS_DIR" ] || [ ! -x "$BUILD_TOOLS_DIR/apksigner" ] || [ ! -x "$BUILD_TOOLS_DIR/zipalign" ]; then
+            ZIPALIGN_BIN=$(command -v zipalign || true)
+            APKSIGNER_BIN=$(command -v apksigner || true)
+            AAPT2_BIN=$(command -v aapt2 || true)
+          else
+            ZIPALIGN_BIN="$BUILD_TOOLS_DIR/zipalign"
+            APKSIGNER_BIN="$BUILD_TOOLS_DIR/apksigner"
+            AAPT2_BIN="$BUILD_TOOLS_DIR/aapt2"
+          fi
+          if [ -z "$ZIPALIGN_BIN" ] || [ ! -x "$ZIPALIGN_BIN" ]; then
+            echo "::error::No se encontró el binario zipalign en ANDROID_SDK_ROOT ($SDK_BASE)."
+            exit 1
+          fi
+          if [ -z "$APKSIGNER_BIN" ] || [ ! -x "$APKSIGNER_BIN" ]; then
+            echo "::error::No se encontró el binario apksigner en ANDROID_SDK_ROOT ($SDK_BASE)."
+            exit 1
+          fi
+
+          SUBSTEP="locate_apk"
+          echo "[AutoBuilder Paso 13 · 5/8] Localizando APK generado..."
+          BUILT_APK=$(find "$APP_MODULE_DIR/build/outputs/apk/$BUILD_VARIANT" -maxdepth 4 -type f -name "*.apk" ! -name "*unsigned*" ! -name "*unaligned*" 2>/dev/null | head -n 1 || true)
+          if [ -z "$BUILT_APK" ]; then
+            BUILT_APK=$(find "$APP_MODULE_DIR/build/outputs/apk" -maxdepth 5 -type f -name "*.apk" ! -name "*unsigned*" 2>/dev/null | head -n 1 || true)
+          fi
+          if [ -z "$BUILT_APK" ]; then
+            BUILT_APK=$(find "$APP_MODULE_DIR/build/outputs/apk/$BUILD_VARIANT" -maxdepth 4 -type f -name "*.apk" 2>/dev/null | head -n 1 || true)
+            echo "[AutoBuilder] Aviso: Gradle generó APK sin firma ($BUILT_APK); aplicando zipalign -p 4 + apksigner (v1/v2/v3)..."
+          fi
+          if [ -z "$BUILT_APK" ] || [ ! -f "$BUILT_APK" ]; then
+            echo "::error::No se encontró ningún APK en $APP_MODULE_DIR/build/outputs/apk tras $APK_GRADLE_TASK."
+            exit 1
+          fi
+
+          FINAL_APK_NAME="ruta-cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.apk"
+          TEMP_ALIGNED="${RUNNER_TEMP:-/tmp}/ruta-cobro-aligned.apk"
+          FINAL_APK_PATH="dist-apk/$FINAL_APK_NAME"
+
+          SUBSTEP="zipalign_align"
+          echo "[AutoBuilder Paso 13 · 6/8] Alineando APK con zipalign -f -p 4..."
+          "$ZIPALIGN_BIN" -f -p 4 "$BUILT_APK" "$TEMP_ALIGNED"
+
+          SUBSTEP="apksigner_sign"
+          echo "[AutoBuilder Paso 13 · 7/8] Firmando APK (esquemas v1/v2/v3) con apksigner usando keystore aislada (ks_com_autobuilder_rutacobro)..."
+          "$APKSIGNER_BIN" sign --ks "$ANDROID_KEYSTORE_PATH" --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" --ks-key-alias "$ANDROID_KEY_ALIAS" --key-pass "env:ANDROID_KEY_PASSWORD" --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "$FINAL_APK_PATH" "$TEMP_ALIGNED"
+          rm -f "$TEMP_ALIGNED"
+
+          SUBSTEP="zipalign_verify"
+          echo "[AutoBuilder Paso 13 · 8/8] Verificando alineación, firma apksigner, integridad ZIP y manifiesto..."
+          "$ZIPALIGN_BIN" -c -v 4 "$FINAL_APK_PATH" > build-logs/zipalign-check.log 2>&1
+          tail -n 15 build-logs/zipalign-check.log
+
+          SUBSTEP="apksigner_verify"
+          "$APKSIGNER_BIN" verify --verbose --print-certs "$FINAL_APK_PATH" 2>&1 | tee build-logs/apksigner-verify.log
+          if ! grep -q "Verified using v1 scheme (JAR signing): true" build-logs/apksigner-verify.log; then
+            echo "::error::El APK no pasó la verificación del esquema v1 (JAR signing)."
+            exit 1
+          fi
+          if ! grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" build-logs/apksigner-verify.log; then
+            echo "::error::El APK no pasó la verificación del esquema v2 (APK Signature Scheme v2)."
+            exit 1
+          fi
+          if ! grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" build-logs/apksigner-verify.log; then
+            echo "::error::El APK no pasó la verificación del esquema v3 (APK Signature Scheme v3)."
+            exit 1
+          fi
+          VERIFY_CERT_SHA256=$(awk '/Signer #1 certificate SHA-256 digest:/ {print tolower($NF); exit}' build-logs/apksigner-verify.log)
+          if [ -z "$VERIFY_CERT_SHA256" ]; then
+            echo "::error::No se pudo extraer la huella SHA-256 del firmante desde apksigner verify."
+            exit 1
+          fi
+          if [ -n "$EXPECTED_CERT_SHA256" ] && [ "$VERIFY_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::El certificado del APK ($VERIFY_CERT_SHA256) no coincide con el registrado para com.autobuilder.rutacobro ($EXPECTED_CERT_SHA256)."
+            exit 1
+          fi
+
+          SUBSTEP="apk_integrity_check"
+          unzip -tq "$FINAL_APK_PATH"
+          APK_BYTES=$(stat -c%s "$FINAL_APK_PATH")
+          if [ "$APK_BYTES" -lt 102400 ]; then
+            echo "::error::APK resultante sospechosamente pequeño ($APK_BYTES bytes); posible artefacto truncado."
+            exit 1
+          fi
+          unzip -l "$FINAL_APK_PATH" > build-logs/apk-contents.txt
+          if ! grep -q 'AndroidManifest.xml' build-logs/apk-contents.txt; then
+            echo "::error::Falta AndroidManifest.xml dentro del APK compilado."
+            exit 1
+          fi
+          if ! grep -qE 'assets/(public/)?index.html' build-logs/apk-contents.txt; then
+            echo "::error::Falta assets/public/index.html dentro del APK compilado."
+            exit 1
+          fi
+
+          SUBSTEP="aapt2_badging"
+          if [ -n "$AAPT2_BIN" ] && [ -x "$AAPT2_BIN" ]; then
+            "$AAPT2_BIN" dump badging "$FINAL_APK_PATH" > build-logs/aapt2-badging.log 2>&1
+            head -n 40 build-logs/aapt2-badging.log
+          fi
+          ls -lh "$FINAL_APK_PATH"
+
+          SUBSTEP="aab_verify"
+          BUILT_AAB=$(find "$APP_MODULE_DIR/build/outputs/bundle/$BUILD_VARIANT" -maxdepth 3 -type f -name "*.aab" 2>/dev/null | head -n 1 || true)
+          if [ -z "$BUILT_AAB" ]; then
+            BUILT_AAB=$(find "$APP_MODULE_DIR/build/outputs/bundle" -type f -name "*.aab" 2>/dev/null | head -n 1 || true)
+          fi
+          if [ -z "$BUILT_AAB" ] || [ ! -f "$BUILT_AAB" ]; then
+            echo "::error::No se encontró el archivo .aab en $APP_MODULE_DIR/build/outputs/bundle tras $AAB_GRADLE_TASK."
+            exit 1
+          fi
+          FINAL_AAB_NAME="ruta-cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.aab"
+          cp -f "$BUILT_AAB" "dist-apk/$FINAL_AAB_NAME"
+          if ! jarsigner -verify "dist-apk/$FINAL_AAB_NAME" >/dev/null 2>&1; then
+            jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$ANDROID_KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD "dist-apk/$FINAL_AAB_NAME" "$ANDROID_KEY_ALIAS"
+            jarsigner -verify "dist-apk/$FINAL_AAB_NAME"
+          fi
+          ls -lh "dist-apk/$FINAL_AAB_NAME"
+
+          SUBSTEP="signing_report"
+          REPORT_APP_ID='com.autobuilder.rutacobro'           REPORT_KS_ID='ks_com_autobuilder_rutacobro'           REPORT_KS_SOURCE="${{ steps.keystore.outputs.keystore_source }}"           REPORT_CERT_SHA256="$VERIFY_CERT_SHA256"           REPORT_KS_SHA256="${{ steps.keystore.outputs.keystore_sha256 }}"           REPORT_APK_FILE="$FINAL_APK_NAME"           REPORT_AAB_FILE="$FINAL_AAB_NAME"           REPORT_APK_BYTES="$APK_BYTES"           node <<'EOF'
+          const fs = require('fs');
+          const r = {
+            appId: process.env.REPORT_APP_ID,
+            keystoreId: process.env.REPORT_KS_ID,
+            keyAlias: process.env.ANDROID_KEY_ALIAS,
+            keystoreSource: process.env.REPORT_KS_SOURCE,
+            certSha256: process.env.REPORT_CERT_SHA256,
+            keystoreSha256: process.env.REPORT_KS_SHA256,
+            apkFile: process.env.REPORT_APK_FILE,
+            aabFile: process.env.REPORT_AAB_FILE,
+            apkBytes: Number(process.env.REPORT_APK_BYTES || 0),
+            zipaligned: true,
+            apksignerVerified: true,
+            adbDiagnostics: 'adb install -r -d ' + process.env.REPORT_APK_FILE + ' && adb logcat -d | grep -E "PackageManager|PackageInstaller|PackageParser"',
+          };
+          fs.writeFileSync('build-logs/apk-signing-report.json', JSON.stringify(r, null, 2));
+          console.log('[AutoBuilder] Reporte de firma:', JSON.stringify(r));
+          EOF
+
+          SUBSTEP="done"
+          echo "apk_path=dist-apk/$FINAL_APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "aab_path=dist-apk/$FINAL_AAB_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_artifact_name=Ruta-Cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
+          echo "aab_artifact_name=Ruta-Cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-AAB" >> "$GITHUB_OUTPUT"
+
+      - name: Limpiar bóveda temporal de keystore en el runner
+        if: always()
+        run: |
+          rm -rf "${RUNNER_TEMP:-/tmp}/ab-keystore-vault/ks_com_autobuilder_rutacobro"
+
+      - name: Subir APK Android listo para descargar
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.apk_build.outputs.apk_artifact_name }}
+          path: dist-apk/*.apk
+          if-no-files-found: error
+
+      - name: Subir Android App Bundle (.aab) listo para descargar
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.apk_build.outputs.aab_artifact_name }}
+          path: dist-apk/*.aab
+          if-no-files-found: error
+
+      - name: Subir logs de diagnóstico y verificación de firma
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Ruta-Cobro-Android-Logs
+          path: build-logs/*
+          if-no-files-found: ignore
