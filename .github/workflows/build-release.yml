@@ -349,9 +349,16 @@ jobs:
             local rc=$?
             echo "::error::[AutoBuilder Paso 13] Fallo exacto en subpaso='${SUBSTEP}' (línea=$1, código=${rc})."
             if [ -f build-logs/gradle-android.log ]; then
-              echo "=== Últimas 60 líneas de build-logs/gradle-android.log ==="
-              tail -n 60 build-logs/gradle-android.log || true
+              echo "=== [AutoBuilder Diagnóstico Paso 13] Bloque FAILURE / What went wrong de Gradle ==="
+              awk '/FAILURE: Build failed/{flag=1} flag{print} /* Try:/{flag=0}' build-logs/gradle-android.log | head -n 45 || true
+              ROOT_CAUSE_LINE=$(grep -E '^[[:space:]]*> ' build-logs/gradle-android.log | head -n 1 || true)
+              if [ -n "$ROOT_CAUSE_LINE" ]; then
+                echo "::error::[AutoBuilder Gradle Causa Raíz] $ROOT_CAUSE_LINE"
+              fi
+              echo "=== Últimas 45 líneas de build-logs/gradle-android.log ==="
+              tail -n 45 build-logs/gradle-android.log || true
             fi
+            rm -f dist-apk/*.apk dist-apk/*.aab "${RUNNER_TEMP:-/tmp}/ruta-cobro-aligned.apk" 2>/dev/null || true
             ls -la "$APP_MODULE_DIR/build/outputs/apk" "$APP_MODULE_DIR/build/outputs/bundle" dist-apk 2>/dev/null || true
             cleanup_android_daemons
             exit "$rc"
@@ -395,16 +402,26 @@ jobs:
           SUBSTEP="gradle_assemble_release"
           echo "[AutoBuilder Paso 13 · 2/8] Compilando APK ($APK_GRADLE_TASK v${EFFECTIVE_VNAME} b${EFFECTIVE_CODE})..."
           if ! (cd "$ANDROID_ROOT" && ./gradlew "$APK_GRADLE_TASK" --no-daemon -Dorg.gradle.daemon=false -Dkotlin.compiler.execution.strategy=in-process --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" -PWOMPI_PUBLIC_KEY="$RESOLVED_WOMPI_PK" -PWOMPI_PAYMENT_LINK="$RESOLVED_WOMPI_LINK" 2>&1 | tee -a "$LOG_DEST"); then
-            echo "[AutoBuilder] Reintentando $APK_GRADLE_TASK sin estrategia in-process de Kotlin..." | tee -a "$LOG_DEST"
-            (cd "$ANDROID_ROOT" && ./gradlew "$APK_GRADLE_TASK" --no-daemon -Dorg.gradle.daemon=false --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" -PWOMPI_PUBLIC_KEY="$RESOLVED_WOMPI_PK" -PWOMPI_PAYMENT_LINK="$RESOLVED_WOMPI_LINK" 2>&1 | tee -a "$LOG_DEST")
+            if grep -qiE 'OutOfMemoryError|Metaspace|Java heap space|in-process|Kotlin.*daemon' "$LOG_DEST"; then
+              echo "[AutoBuilder] Reintentando $APK_GRADLE_TASK fuera de proceso Kotlin tras error de memoria/daemon..." | tee -a "$LOG_DEST"
+              (cd "$ANDROID_ROOT" && ./gradlew "$APK_GRADLE_TASK" --no-daemon -Dorg.gradle.daemon=false --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" -PWOMPI_PUBLIC_KEY="$RESOLVED_WOMPI_PK" -PWOMPI_PAYMENT_LINK="$RESOLVED_WOMPI_LINK" 2>&1 | tee -a "$LOG_DEST")
+            else
+              echo "::error::[AutoBuilder Paso 13] $APK_GRADLE_TASK falló; deteniendo inmediatamente sin enmascarar la causa raíz."
+              exit 1
+            fi
           fi
           cleanup_android_daemons
 
           SUBSTEP="gradle_bundle_release"
           echo "[AutoBuilder Paso 13 · 3/8] Compilando AAB ($AAB_GRADLE_TASK)..."
           if ! (cd "$ANDROID_ROOT" && ./gradlew "$AAB_GRADLE_TASK" --no-daemon -Dorg.gradle.daemon=false -Dkotlin.compiler.execution.strategy=in-process --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" -PWOMPI_PUBLIC_KEY="$RESOLVED_WOMPI_PK" -PWOMPI_PAYMENT_LINK="$RESOLVED_WOMPI_LINK" 2>&1 | tee -a "$LOG_DEST"); then
-            echo "[AutoBuilder] Reintentando $AAB_GRADLE_TASK sin estrategia in-process de Kotlin..." | tee -a "$LOG_DEST"
-            (cd "$ANDROID_ROOT" && ./gradlew "$AAB_GRADLE_TASK" --no-daemon -Dorg.gradle.daemon=false --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" -PWOMPI_PUBLIC_KEY="$RESOLVED_WOMPI_PK" -PWOMPI_PAYMENT_LINK="$RESOLVED_WOMPI_LINK" 2>&1 | tee -a "$LOG_DEST")
+            if grep -qiE 'OutOfMemoryError|Metaspace|Java heap space|in-process|Kotlin.*daemon' "$LOG_DEST"; then
+              echo "[AutoBuilder] Reintentando $AAB_GRADLE_TASK fuera de proceso Kotlin tras error de memoria/daemon..." | tee -a "$LOG_DEST"
+              (cd "$ANDROID_ROOT" && ./gradlew "$AAB_GRADLE_TASK" --no-daemon -Dorg.gradle.daemon=false --max-workers=2 --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PappVersionCode="$EFFECTIVE_CODE" -PappVersionName="$EFFECTIVE_VNAME" -PWOMPI_PUBLIC_KEY="$RESOLVED_WOMPI_PK" -PWOMPI_PAYMENT_LINK="$RESOLVED_WOMPI_LINK" 2>&1 | tee -a "$LOG_DEST")
+            else
+              echo "::error::[AutoBuilder Paso 13] $AAB_GRADLE_TASK falló; deteniendo inmediatamente sin enmascarar la causa raíz."
+              exit 1
+            fi
           fi
           cleanup_android_daemons
 
