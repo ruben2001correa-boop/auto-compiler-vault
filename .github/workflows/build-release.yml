@@ -11,7 +11,7 @@ jobs:
       GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3584m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
       JAVA_OPTS: "-Xmx3584m -XX:MaxMetaspaceSize=768m"
       NODE_OPTIONS: "--max-old-space-size=4096"
-      RESOLVED_APP_ID: "com.autobuilder.rutacobro"
+      RESOLVED_APP_ID: "com.autobuilder.rutacobro_"
       APP_KEYSTORE_ID: "ks_com_autobuilder_rutacobro"
       APP_KEY_ALIAS: "ruta-cobro"
       EXPECTED_CERT_SHA256: ""
@@ -171,7 +171,7 @@ jobs:
             KS_ALIAS="${APP_SCOPED_KEY_ALIAS:-ruta-cobro}"
             KS_KEY_PASS="${APP_SCOPED_KEY_PASSWORD:-${KS_PASS}}"
             KS_SOURCE="github_app_secret"
-            echo "[AutoBuilder] Usando Secret aislado exclusivo para com.autobuilder.rutacobro (ANDROID_KEYSTORE_BASE64_COM_AUTOBUILDER_RUTACOBRO)."
+            echo "[AutoBuilder] Usando Secret aislado exclusivo para com.autobuilder.rutacobro_ (ANDROID_KEYSTORE_BASE64_COM_AUTOBUILDER_RUTACOBRO)."
           elif [ -f "$PERSIST_KS" ] && [ -f "$PERSIST_META" ]; then
             cp -f "$PERSIST_KS" "$KS_FILE"
             # shellcheck disable=SC1090
@@ -187,7 +187,7 @@ jobs:
             KS_ALIAS="${ANDROID_KEY_ALIAS:-autobuilder}"
             KS_KEY_PASS="${ANDROID_KEY_PASSWORD:-${KS_PASS}}"
             KS_SOURCE="github_shared_secret"
-            echo "[AutoBuilder] Usando Secret compartido ANDROID_KEYSTORE_BASE64 (validando huella para com.autobuilder.rutacobro)."
+            echo "[AutoBuilder] Usando Secret compartido ANDROID_KEYSTORE_BASE64 (validando huella para com.autobuilder.rutacobro_)."
           else
             KS_PASS=$(node -e "console.log(require('crypto').randomBytes(20).toString('hex'))")
             KS_KEY_PASS="$KS_PASS"
@@ -197,7 +197,7 @@ jobs:
             printf "VAULT_STORE_PASS='%s'\nVAULT_KEY_ALIAS='%s'\nVAULT_KEY_PASS='%s'\n" "$KS_PASS" "$KS_ALIAS" "$KS_KEY_PASS" > "$PERSIST_META"
             chmod 600 "$PERSIST_KS" "$PERSIST_META"
             KS_SOURCE="protected_runner_vault"
-            echo "[AutoBuilder] Keystore PKCS12 aislada inicializada fuera del repo para com.autobuilder.rutacobro."
+            echo "[AutoBuilder] Keystore PKCS12 aislada inicializada fuera del repo para com.autobuilder.rutacobro_."
           fi
 
           chmod 600 "$KS_FILE"
@@ -220,7 +220,7 @@ jobs:
           CERT_SHA256=$(printf '%s\n' "$KEYTOOL_INFO" | grep -iE 'SHA256:|SHA-256:' | head -n 1 | sed -E 's/.*SHA-?256:\s*//I' | tr -d ':[:space:]' | tr 'A-F' 'a-f')
           KS_FILE_SHA256=$(sha256sum "$KS_FILE" | awk '{print $1}')
           if [ -n "$EXPECTED_CERT_SHA256" ] && [ -n "$CERT_SHA256" ] && [ "$CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::Colisión o cambio de keystore detectado para com.autobuilder.rutacobro: esperado SHA256=$EXPECTED_CERT_SHA256, recibido=$CERT_SHA256."
+            echo "::error::Colisión o cambio de keystore detectado para com.autobuilder.rutacobro_: esperado SHA256=$EXPECTED_CERT_SHA256, recibido=$CERT_SHA256."
             exit 1
           fi
 
@@ -371,7 +371,7 @@ jobs:
           mkdir -p build-logs dist-apk
 
           SUBSTEP="resolve_version_and_keystore"
-          echo "[AutoBuilder Paso 13 · 1/8] Validando versión y keystore aislada para com.autobuilder.rutacobro..."
+          echo "[AutoBuilder Paso 13 · 1/8] Validando versión y keystore aislada para com.autobuilder.rutacobro_..."
           RAW_VNAME=$(printf '%s' "1.0.0" | sed 's/^[vV]*//' | tr -cd 'a-zA-Z0-9._-')
           if [ -z "$RAW_VNAME" ] || [ "$RAW_VNAME" = "0" ] || [ "$RAW_VNAME" = "0.0" ] || [ "$RAW_VNAME" = "0.0.0" ] || [ "$RAW_VNAME" = "null" ] || [ "$RAW_VNAME" = "undefined" ]; then
             EFFECTIVE_VNAME="1.0.0"
@@ -387,7 +387,7 @@ jobs:
           EFFECTIVE_CODE=$(( BASE_CODE > RUN_NUM ? BASE_CODE : RUN_NUM ))
 
           if [ "${{ steps.keystore.outputs.has_keystore }}" != "true" ] || [ -z "${ANDROID_KEYSTORE_PATH:-}" ] || [ ! -f "$ANDROID_KEYSTORE_PATH" ]; then
-            echo "::error::No existe una keystore válida para firmar com.autobuilder.rutacobro en modo release."
+            echo "::error::No existe una keystore válida para firmar com.autobuilder.rutacobro_ en modo release."
             exit 1
           fi
 
@@ -503,7 +503,7 @@ jobs:
             exit 1
           fi
           if [ -n "$EXPECTED_CERT_SHA256" ] && [ "$VERIFY_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::El certificado del APK ($VERIFY_CERT_SHA256) no coincide con el registrado para com.autobuilder.rutacobro ($EXPECTED_CERT_SHA256)."
+            echo "::error::El certificado del APK ($VERIFY_CERT_SHA256) no coincide con el registrado para com.autobuilder.rutacobro_ ($EXPECTED_CERT_SHA256)."
             exit 1
           fi
 
@@ -549,7 +549,7 @@ jobs:
           ls -lh "dist-apk/$FINAL_AAB_NAME"
 
           SUBSTEP="signing_report"
-          REPORT_APP_ID='com.autobuilder.rutacobro'           REPORT_KS_ID='ks_com_autobuilder_rutacobro'           REPORT_KS_SOURCE="${{ steps.keystore.outputs.keystore_source }}"           REPORT_CERT_SHA256="$VERIFY_CERT_SHA256"           REPORT_KS_SHA256="${{ steps.keystore.outputs.keystore_sha256 }}"           REPORT_APK_FILE="$FINAL_APK_NAME"           REPORT_AAB_FILE="$FINAL_AAB_NAME"           REPORT_APK_BYTES="$APK_BYTES"           node <<'EOF'
+          REPORT_APP_ID='com.autobuilder.rutacobro_'           REPORT_KS_ID='ks_com_autobuilder_rutacobro'           REPORT_KS_SOURCE="${{ steps.keystore.outputs.keystore_source }}"           REPORT_CERT_SHA256="$VERIFY_CERT_SHA256"           REPORT_KS_SHA256="${{ steps.keystore.outputs.keystore_sha256 }}"           REPORT_APK_FILE="$FINAL_APK_NAME"           REPORT_AAB_FILE="$FINAL_AAB_NAME"           REPORT_APK_BYTES="$APK_BYTES"           node <<'EOF'
           const fs = require('fs');
           const r = {
             appId: process.env.REPORT_APP_ID,
