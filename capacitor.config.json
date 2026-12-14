@@ -1,0 +1,17 @@
+{
+  "appId": "com.autobuilder.rutacobro_",
+  "appName": "Ruta Cobro",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "checkout.wompi.co",
+      "*.wompi.co",
+      "*.pse.com.co"
+    ]
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
