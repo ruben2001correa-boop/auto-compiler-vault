@@ -46,13 +46,12 @@ jobs:
           const loaded = {};
           for (const file of ['.env', '.env.production', '.env.local']) {
             if (!fs.existsSync(file)) continue;
-            for (const rawLine of fs.readFileSync(file, 'utf8').split(/?
-/)) {
+            for (const rawLine of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
               const line = rawLine.trim();
               if (!line || line.startsWith('#')) continue;
               const eq = line.indexOf('=');
               if (eq <= 0) continue;
-              const key = line.slice(0, eq).trim().replace(/^exports+/, '');
+              const key = line.slice(0, eq).trim().replace(/^export\s+/, '');
               let val = line.slice(eq + 1).trim();
               if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
                 val = val.slice(1, -1);
@@ -78,12 +77,9 @@ jobs:
               if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) continue;
               const isWompi = k === 'VITE_WOMPI_PUBLIC_KEY' || k === 'WOMPI_PUBLIC_KEY' || k === 'VITE_WOMPI_PAYMENT_LINK' || k === 'WOMPI_PAYMENT_LINK';
               if (!isWompi && process.env[k] && process.env[k].trim()) continue;
-              lines.push(k + '=' + String(v).replace(/?
-/g, ' '));
+              lines.push(k + '=' + String(v).replace(/\r?\n/g, ' '));
             }
-            if (lines.length) fs.appendFileSync(out, lines.join('
-') + '
-');
+            if (lines.length) fs.appendFileSync(out, lines.join('\n') + '\n');
           }
           console.log('[AutoBuilder] Entorno listo (WOMPI_PUBLIC_KEY=' + (pubKey ? 'configurada' : 'vacía') + ', WOMPI_PAYMENT_LINK=' + (payLink ? 'configurado' : 'vacío') + ')');
           EOF
