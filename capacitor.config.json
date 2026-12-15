@@ -1,0 +1,33 @@
+{
+  "appId": "com.autobuilder.rutacobro",
+  "appName": "Ruta Cobro",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "checkout.wompi.co",
+      "*.wompi.co",
+      "*.pse.com.co",
+      "*.*.wompi.co",
+      "wompi.co",
+      "pse.com.co",
+      "*.achcolombia.com.co",
+      "*.mercadopago.com",
+      "*.mercadopago.com.co",
+      "*.mercadolibre.com",
+      "*.payu.com",
+      "*.payulatam.com",
+      "*.stripe.com",
+      "*.epayco.co",
+      "*.placetopay.com",
+      "*.paypal.com",
+      "*.cardinalcommerce.com",
+      "*.arcot.com"
+    ],
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
