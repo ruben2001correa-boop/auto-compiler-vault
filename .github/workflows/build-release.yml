@@ -256,7 +256,7 @@ jobs:
           else
             EFFECTIVE_VNAME="$RAW_VNAME"
           fi
-          BASE_CODE=$(printf '%s' "100" | tr -cd '0-9')
+          BASE_CODE=$(printf '%s' "101" | tr -cd '0-9')
           [ -n "$BASE_CODE" ] || BASE_CODE=1
           [ "$BASE_CODE" -ge 1 ] || BASE_CODE=1
           RUN_NUM=$(printf '%s' "${GITHUB_RUN_NUMBER:-1}" | tr -cd '0-9')
@@ -329,7 +329,7 @@ jobs:
             exit 1
           fi
 
-          FINAL_APK_NAME="rutacobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.apk"
+          FINAL_APK_NAME="ruta-cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.apk"
           FINAL_APK_PATH="dist-apk/$FINAL_APK_NAME"
 
           SUBSTEP="zipalign_verify"
@@ -394,7 +394,7 @@ jobs:
             echo "::error::No se encontró el archivo .aab en $APP_MODULE_DIR/build/outputs/bundle tras $AAB_GRADLE_TASK."
             exit 1
           fi
-          FINAL_AAB_NAME="rutacobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.aab"
+          FINAL_AAB_NAME="ruta-cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.aab"
           cp -f "$BUILT_AAB" "dist-apk/$FINAL_AAB_NAME"
           ls -lh "dist-apk/$FINAL_AAB_NAME"
 
@@ -415,8 +415,8 @@ jobs:
           SUBSTEP="done"
           echo "apk_path=dist-apk/$FINAL_APK_NAME" >> "$GITHUB_OUTPUT"
           echo "aab_path=dist-apk/$FINAL_AAB_NAME" >> "$GITHUB_OUTPUT"
-          echo "apk_artifact_name=rutacobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
-          echo "aab_artifact_name=rutacobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-AAB" >> "$GITHUB_OUTPUT"
+          echo "apk_artifact_name=Ruta-Cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
+          echo "aab_artifact_name=Ruta-Cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-AAB" >> "$GITHUB_OUTPUT"
 
       - name: Subir APK Android listo para descargar
         if: success()
@@ -438,6 +438,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: rutacobro-Android-Logs
+          name: Ruta-Cobro-Android-Logs
           path: build-logs/*
           if-no-files-found: ignore
