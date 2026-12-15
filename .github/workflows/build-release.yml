@@ -11,7 +11,7 @@ jobs:
       GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3584m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
       JAVA_OPTS: "-Xmx3584m -XX:MaxMetaspaceSize=768m"
       NODE_OPTIONS: "--max-old-space-size=4096"
-      RESOLVED_APP_ID: "com.mareamutante.game"
+      RESOLVED_APP_ID: "com.autobuilder.rutacobro"
       VITE_WOMPI_PUBLIC_KEY: ${{ secrets.VITE_WOMPI_PUBLIC_KEY }}
       VITE_WOMPI_PAYMENT_LINK: ${{ secrets.VITE_WOMPI_PAYMENT_LINK }}
       WOMPI_PUBLIC_KEY: ${{ secrets.WOMPI_PUBLIC_KEY }}
@@ -249,14 +249,14 @@ jobs:
           mkdir -p build-logs dist-apk
 
           SUBSTEP="resolve_version"
-          echo "[AutoBuilder Paso 13 · 1/6] Resolviendo versión de compilación para com.mareamutante.game..."
-          RAW_VNAME=$(printf '%s' "1.0" | sed 's/^[vV]*//' | tr -cd 'a-zA-Z0-9._-')
+          echo "[AutoBuilder Paso 13 · 1/6] Resolviendo versión de compilación para com.autobuilder.rutacobro..."
+          RAW_VNAME=$(printf '%s' "1.0.0" | sed 's/^[vV]*//' | tr -cd 'a-zA-Z0-9._-')
           if [ -z "$RAW_VNAME" ] || [ "$RAW_VNAME" = "0" ] || [ "$RAW_VNAME" = "0.0" ] || [ "$RAW_VNAME" = "0.0.0" ] || [ "$RAW_VNAME" = "null" ] || [ "$RAW_VNAME" = "undefined" ]; then
             EFFECTIVE_VNAME="1.0.0"
           else
             EFFECTIVE_VNAME="$RAW_VNAME"
           fi
-          BASE_CODE=$(printf '%s' "34" | tr -cd '0-9')
+          BASE_CODE=$(printf '%s' "98" | tr -cd '0-9')
           [ -n "$BASE_CODE" ] || BASE_CODE=1
           [ "$BASE_CODE" -ge 1 ] || BASE_CODE=1
           RUN_NUM=$(printf '%s' "${GITHUB_RUN_NUMBER:-1}" | tr -cd '0-9')
@@ -311,12 +311,17 @@ jobs:
           [ -x "$AAPT2_BIN" ] || AAPT2_BIN=$(command -v aapt2 || true)
 
           SUBSTEP="locate_apk"
-          echo "[AutoBuilder Paso 13 · 5/6] Localizando y alineando APK generado..."
-          BUILT_APK=$(find "$APP_MODULE_DIR/build/outputs/apk/$BUILD_VARIANT" -maxdepth 4 -type f -name "*.apk" ! -name "*unaligned*" 2>/dev/null | head -n 1 || true)
+          echo "[AutoBuilder Paso 13 · 5/6] Localizando y verificando alineación/firma del APK generado..."
+          BUILT_APK=$(find "$APP_MODULE_DIR/build/outputs/apk/$BUILD_VARIANT" -maxdepth 4 -type f -name "*.apk" ! -name "*unaligned*" ! -name "*unsigned*" 2>/dev/null | head -n 1 || true)
           if [ -z "$BUILT_APK" ]; then
-            BUILT_APK=$(find "$APP_MODULE_DIR/build/outputs/apk" -maxdepth 5 -type f -name "*.apk" ! -name "*unaligned*" 2>/dev/null | head -n 1 || true)
+            BUILT_APK=$(find "$APP_MODULE_DIR/build/outputs/apk" -maxdepth 5 -type f -name "*.apk" ! -name "*unaligned*" ! -name "*unsigned*" 2>/dev/null | head -n 1 || true)
           fi
           if [ -z "$BUILT_APK" ]; then
+            UNSIGNED_APK=$(find "$APP_MODULE_DIR/build/outputs/apk" -maxdepth 5 -type f -name "*unsigned*.apk" 2>/dev/null | head -n 1 || true)
+            if [ -n "$UNSIGNED_APK" ]; then
+              echo "::error::Gradle generó un APK sin firmar ($UNSIGNED_APK), el cual Android rechaza como paquete inválido. Revisa buildTypes.release.signingConfig en app/build.gradle(.kts)."
+              exit 1
+            fi
             BUILT_APK=$(find "$APP_MODULE_DIR/build/outputs/apk" -maxdepth 5 -type f -name "*.apk" 2>/dev/null | head -n 1 || true)
           fi
           if [ -z "$BUILT_APK" ] || [ ! -f "$BUILT_APK" ]; then
@@ -324,22 +329,25 @@ jobs:
             exit 1
           fi
 
-          FINAL_APK_NAME="one-pice-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.apk"
+          FINAL_APK_NAME="ruta-cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.apk"
           FINAL_APK_PATH="dist-apk/$FINAL_APK_NAME"
 
-          SUBSTEP="zipalign_align"
+          SUBSTEP="zipalign_verify"
+          cp -f "$BUILT_APK" "$FINAL_APK_PATH"
           ZIPALIGNED_OK="false"
           if [ -n "$ZIPALIGN_BIN" ] && [ -x "$ZIPALIGN_BIN" ]; then
-            "$ZIPALIGN_BIN" -f -p 4 "$BUILT_APK" "$FINAL_APK_PATH"
-            "$ZIPALIGN_BIN" -c -v 4 "$FINAL_APK_PATH" > build-logs/zipalign-check.log 2>&1
-            tail -n 15 build-logs/zipalign-check.log
-            ZIPALIGNED_OK="true"
-          else
-            cp -f "$BUILT_APK" "$FINAL_APK_PATH"
+            if "$ZIPALIGN_BIN" -c -v 4 "$FINAL_APK_PATH" > build-logs/zipalign-check.log 2>&1; then
+              tail -n 15 build-logs/zipalign-check.log
+              ZIPALIGNED_OK="true"
+            else
+              echo "::error::El APK compilado no cumple con la alineación de 4 bytes (zipalign -c 4). No se re-alinea tras la firma para no invalidar el esquema v2/v3."
+              tail -n 25 build-logs/zipalign-check.log || true
+              exit 1
+            fi
           fi
 
           SUBSTEP="apk_integrity_check"
-          echo "[AutoBuilder Paso 13 · 6/6] Verificando integridad ZIP, manifiesto y exportando AAB..."
+          echo "[AutoBuilder Paso 13 · 6/6] Verificando integridad ZIP, firma instalable, manifiesto y exportando AAB..."
           unzip -tq "$FINAL_APK_PATH"
           APK_BYTES=$(stat -c%s "$FINAL_APK_PATH")
           if [ "$APK_BYTES" -lt 102400 ]; then
@@ -355,6 +363,20 @@ jobs:
             echo "::error::Falta assets/public/index.html dentro del APK compilado."
             exit 1
           fi
+          APK_CHECK_PATH="$FINAL_APK_PATH" node <<'EOF'
+          const fs = require('fs');
+          const apkBuf = fs.readFileSync(process.env.APK_CHECK_PATH);
+          if (apkBuf.length < 4 || apkBuf[0] !== 0x50 || apkBuf[1] !== 0x4b || apkBuf[2] !== 0x03 || apkBuf[3] !== 0x04) {
+            throw new Error('El APK no tiene cabecera ZIP válida (PK 03 04).');
+          }
+          const hasV2SigBlock = apkBuf.includes(Buffer.from('APK Sig Block 42', 'ascii'));
+          const contentsTxt = fs.readFileSync('build-logs/apk-contents.txt', 'utf8');
+          const hasV1Cert = /META-INF\/[^/\r\n]+\.(?:RSA|EC|DSA)$/im.test(contentsTxt);
+          if (!hasV2SigBlock && !hasV1Cert) {
+            throw new Error('El APK no contiene bloque de firma v2/v3 ni certificado v1 en META-INF/; Android lo rechazaría como paquete inválido.');
+          }
+          console.log('[AutoBuilder] Firma instalable verificada (v2/v3=' + hasV2SigBlock + ', v1=' + hasV1Cert + ').');
+          EOF
 
           SUBSTEP="aapt2_badging"
           if [ -n "$AAPT2_BIN" ] && [ -x "$AAPT2_BIN" ]; then
@@ -372,12 +394,12 @@ jobs:
             echo "::error::No se encontró el archivo .aab en $APP_MODULE_DIR/build/outputs/bundle tras $AAB_GRADLE_TASK."
             exit 1
           fi
-          FINAL_AAB_NAME="one-pice-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.aab"
+          FINAL_AAB_NAME="ruta-cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}.aab"
           cp -f "$BUILT_AAB" "dist-apk/$FINAL_AAB_NAME"
           ls -lh "dist-apk/$FINAL_AAB_NAME"
 
           SUBSTEP="build_report"
-          REPORT_APP_ID='com.mareamutante.game'           REPORT_APK_FILE="$FINAL_APK_NAME"           REPORT_AAB_FILE="$FINAL_AAB_NAME"           REPORT_APK_BYTES="$APK_BYTES"           REPORT_ZIPALIGNED="$ZIPALIGNED_OK"           node <<'EOF'
+          REPORT_APP_ID='com.autobuilder.rutacobro'           REPORT_APK_FILE="$FINAL_APK_NAME"           REPORT_AAB_FILE="$FINAL_AAB_NAME"           REPORT_APK_BYTES="$APK_BYTES"           REPORT_ZIPALIGNED="$ZIPALIGNED_OK"           node <<'EOF'
           const fs = require('fs');
           const r = {
             appId: process.env.REPORT_APP_ID,
@@ -393,8 +415,8 @@ jobs:
           SUBSTEP="done"
           echo "apk_path=dist-apk/$FINAL_APK_NAME" >> "$GITHUB_OUTPUT"
           echo "aab_path=dist-apk/$FINAL_AAB_NAME" >> "$GITHUB_OUTPUT"
-          echo "apk_artifact_name=One-Pice-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
-          echo "aab_artifact_name=One-Pice-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-AAB" >> "$GITHUB_OUTPUT"
+          echo "apk_artifact_name=Ruta-Cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-APK" >> "$GITHUB_OUTPUT"
+          echo "aab_artifact_name=Ruta-Cobro-v${EFFECTIVE_VNAME}-b${EFFECTIVE_CODE}-${BUILD_VARIANT}-AAB" >> "$GITHUB_OUTPUT"
 
       - name: Subir APK Android listo para descargar
         if: success()
@@ -416,6 +438,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: One-Pice-Android-Logs
+          name: Ruta-Cobro-Android-Logs
           path: build-logs/*
           if-no-files-found: ignore
