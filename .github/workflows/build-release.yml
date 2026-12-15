@@ -101,12 +101,7 @@ jobs:
           rm -rf ~/.gradle/caches/build-cache-* ~/.gradle/caches/transforms-* 2>/dev/null || true
           rm -f scripts/android-packaging-state.json
           echo "[AutoBuilder] Limpieza previa completada (.gradle, android/.gradle, android/app/build, "dist")."
-          if [ -f package-lock.json ] && npm ci --legacy-peer-deps; then
-            echo "[AutoBuilder] Dependencias instaladas con npm ci."
-          else
-            npm cache clean --force || true
-            npm install --legacy-peer-deps
-          fi
+          node scripts/safe-npm-install.cjs --legacy-peer-deps --clean-cache
           npm run build
           test -f "dist/index.html"
           echo "=== Peso total de dist/ ==="
